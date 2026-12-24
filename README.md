@@ -16,9 +16,8 @@
 有道发音接口：
 
 ```bash
-#type 1 为英音 2 为美音
+#type 1 为英音 2 为美音，word支持多个单词
 https://dict.youdao.com/dictvoice?audio={word}&type={1|2}
-
 ```
 
 ### 产品方向
@@ -32,20 +31,24 @@ https://dict.youdao.com/dictvoice?audio={word}&type={1|2}
 -   [ez 背单词](https://ezbdc.dashu.ai/)
 -   [可可背单词](http://word.kekenet.com/)
 -   [扇贝](https://web.shanbay.com/web/main/index)
--   [typing-word](https://typing-word.ttentau.top/#/practice) - [Github](https://github.com/zyronon/typing-word)
+-   [typing-word](https://typewords.cc/) - [Github](https://github.com/zyronon/typing-word)
 -   [Qwerty Learner](https://qwerty.kaiyi.cool/) - [Github](https://github.com/RealKai42/qwerty-learner/)
 -   [WordPecker](https://github.com/baturyilmaz/wordpecker-app)
 -   [DictionaryByGPT4](https://github.com/Ceelog/DictionaryByGPT4) 
 -   [NCE-Flow](https://github.com/luzhenhua/NCE-Flow)
 -   [NCE](https://github.com/iChochy/NCE)
+-   [速声英语](https://ss.aihu.cn/) 
+-   [词光](https://0xlei.tech/words) - [word-atlas](https://github.com/designfuchen/word-atlas)
 
-### 产品渠道
+### 产品形态
 
 -   微信小程序
 -   Web 网页
+-   Buddy 应用
 -   Chrome 插件
 
 ### 技术选型
 
 -   建站模版
 -   Next.js + TypeScript
+-   宣发[HtmlToVideo](https://github.com/wx4766/html-to-video)
