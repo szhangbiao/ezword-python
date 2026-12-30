@@ -163,7 +163,7 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 
 | 枚举 | 允许值 | 用在 |
 | --- | --- | --- |
-| `CoursePackType` | `words` / `reading` / `speaking` / `listening` / `phonics` / `general` | `type` |
+| `CoursePackType` | `words` / `reading` / `speaking` / `listening` / `phonics` / `dictionary` / `general` | `type` |
 | `CourseVisibility` | `public` / `private` / `vipOnly` / `assigned` | `visibility` |
 | `LessonItemKind` | `word` / `phrase` / `sentence` / `passage` | 词条 `kind` |
 | `CourseStatus` | `draft` / `prepublish` / `publish` / `failed` / `offline` | **服务端状态机，导入不可传** |
@@ -416,3 +416,24 @@ GET  /api/v1/admin/review-publish/history             发布历史
    - 在 `practice_lines` 表中增加 `start_time` 与 `end_time`（单位：秒，浮点数，如 `18.26` 与 `21.44`），或 `start_time_ms` 与 `end_time_ms`（单位：毫秒，整数）。
 3. **临时/兼容过渡方案**：
    - 若暂时不改动服务端 Prisma Schema，可在入库时使用 `ffmpeg` 根据 LRC 时间戳将整章 MP3 自动裁切为单句 MP3，并将每句的素材 ID 填入 `practice_lines.audioAssetId`。
+
+---
+
+## 13. 基于 `CoursePackType` 的 CloudBase 云开发与 CDN 差异化发布策略
+
+在课程发布流水线（如 `PublishValidatorService` / `ChapterPackerService`）将课程数据打包并同步至腾讯云 CloudBase（静态托管与对象存储）时，可根据 `course_packs.type`（`CoursePackType`）执行**差异化对待与打包策略**：
+
+1. **`words`（词汇闪卡类，如 CET4/6 词书）**：
+   - **特点**：结构化文本为主，包体极小（几十 KB），音频主要依赖在线直链或轻量级单词发音。
+   - **CloudBase 策略**：全量打包为轻量级 JSON / `.bin`，推荐缓存在客户端本地（IndexedDB / 本地 SQLite），实现零延迟秒开。
+2. **`speaking` / `listening`（听力与口语跟读类，如新概念 NCE）**：
+   - **特点**：包含章节级的大体积 MP3 音频文件和高精度 LRC 时间轴字幕。
+   - **CloudBase 策略**：
+     - 将音频与 LRC 字幕推送到 CloudBase CDN 边缘节点，并配置长效缓存（Long-term Caching）。
+     - 客户端采用**按需懒加载（Lazy Loading）**或分章节下载策略，避免首屏包体过大。
+3. **`reading`（文章精读与分级阅读类）**：
+   - **特点**：长文段落（`content` 字段）丰富，图文混排。
+   - **CloudBase 策略**：优化文本段落与配图的 CDN 分发，支持断点续读。
+4. **`dictionary`（全局底层大词典类，如 ECDICT 权威大词典）**：
+   - **特点**：几十万词条的庞大底座数据库，作为全局查词引擎。
+   - **CloudBase 策略**：独立打包为离线搜索词典文件或分片索引 JSON，供客户端本地检索。
