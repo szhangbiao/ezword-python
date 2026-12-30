@@ -1,0 +1,574 @@
+{
+  "dict": {
+    "source_name": "dict (kajweb/dict)",
+    "sample_file": "1521164624473_IELTSluan_2.zip",
+    "file_type": "ZIP containing JSON Lines",
+    "sample_records": [
+      {
+        "wordRank": 1,
+        "headWord": "sensible",
+        "content": {
+          "word": {
+            "wordHead": "sensible",
+            "wordId": "IELTSluan_2_1",
+            "content": {
+              "sentence": {
+                "sentences": [
+                  {
+                    "sContent": "She seems very sensible.",
+                    "sCn": "她好像很明智。"
+                  },
+                  {
+                    "sContent": "sensible advice",
+                    "sCn": "合理的建议"
+                  },
+                  {
+                    "sContent": "It’s sensible to keep a note of your passport number.",
+                    "sCn": "把你的护照号码记下来是明智的。"
+                  },
+                  {
+                    "sContent": "Moving house seemed like the sensible thing to do .",
+                    "sCn": "搬家似乎是明智的做法。"
+                  }
+                ],
+                "desc": "例句"
+              },
+              "usphone": "'sɛnsəbl",
+              "syno": {
+                "synos": [
+                  {
+                    "pos": "adj",
+                    "tran": "明智的；明显的；意识到的；通晓事理的",
+                    "hwds": [
+                      {
+                        "w": "obvious"
+                      },
+                      {
+                        "w": "aware"
+                      },
+                      {
+                        "w": "distinct"
+                      },
+                      {
+                        "w": "wise"
+                      },
+                      {
+                        "w": "visible"
+                      }
+                    ]
+                  }
+                ],
+                "desc": "同近"
+              },
+              "ukphone": "'sensɪb(ə)l",
+              "ukspeech": "sensible&type=1",
+              "star": 0,
+              "phrase": {
+                "phrases": [
+                  {
+                    "pContent": "sensible heat",
+                    "pCn": "显热；焓"
+                  },
+                  {
+                    "pContent": "sensible of",
+                    "pCn": "察觉；了解"
+                  }
+                ],
+                "desc": "短语"
+              },
+              "speech": "sensible",
+              "remMethod": {
+                "val": " sens(感觉) + ible(可…的) → 可感觉到的 → 合情理的",
+                "desc": "记忆"
+              },
+              "relWord": {
+                "rels": [
+                  {
+                    "pos": "adj",
+                    "words": [
+                      {
+                        "hwd": "sensitive",
+                        "tran": " 敏感的；[仪] 灵敏的；感光的；易受伤害的"
+                      },
+                      {
+                        "hwd": "senseless",
+                        "tran": " 愚蠢的；无知觉的；无意识的"
+                      },
+                      {
+                        "hwd": "sensing",
+                        "tran": " 敏感的"
+                      },
+                      {
+                        "hwd": "sensate",
+                        "tran": " 可感觉的；知觉的"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "adv",
+                    "words": [
+                      {
+                        "hwd": "sensibly",
+                        "tran": " 明显地；容易感知地；聪明地"
+                      },
+                      {
+                        "hwd": "sensitively",
+                        "tran": " 敏感地；易感知地"
+                      },
+                      {
+                        "hwd": "senselessly",
+                        "tran": " 毫无知觉地；无意识地；不省人事地"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "n",
+                    "words": [
+                      {
+                        "hwd": "sense",
+                        "tran": " 感觉，官能；观念；道理；理智"
+                      },
+                      {
+                        "hwd": "sensation",
+                        "tran": " 感觉；轰动；感动"
+                      },
+                      {
+                        "hwd": "sensitivity",
+                        "tran": " 敏感；敏感性；过敏"
+                      },
+                      {
+                        "hwd": "sensibility",
+                        "tran": " 情感；敏感性；感觉；识别力"
+                      },
+                      {
+                        "hwd": "sensing",
+                        "tran": " 传感；感觉；测知"
+                      },
+                      {
+                        "hwd": "sensationalist",
+                        "tran": " 感觉论者"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "v",
+                    "words": [
+                      {
+                        "hwd": "sensing",
+                        "tran": " 感觉，了解（sense的现在分词）"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vi",
+                    "words": [
+                      {
+                        "hwd": "sensitise",
+                        "tran": " 变得敏感（等于sensitize）"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vt",
+                    "words": [
+                      {
+                        "hwd": "sense",
+                        "tran": " 感觉到；检测"
+                      },
+                      {
+                        "hwd": "sensibilize",
+                        "tran": " 使感觉敏锐"
+                      },
+                      {
+                        "hwd": "sensitise",
+                        "tran": " 使敏感（等于sensitize）"
+                      }
+                    ]
+                  }
+                ],
+                "desc": "同根"
+              },
+              "usspeech": "sensible&type=2",
+              "trans": [
+                {
+                  "tranCn": "可感觉的；明智的",
+                  "descOther": "英释",
+                  "descCn": "中释",
+                  "pos": "adj",
+                  "tranOther": "reasonable, practical, and showing good judgment"
+                }
+              ]
+            }
+          }
+        },
+        "bookId": "IELTSluan_2"
+      },
+      {
+        "wordRank": 2,
+        "headWord": "sign",
+        "content": {
+          "word": {
+            "wordHead": "sign",
+            "wordId": "IELTSluan_2_2",
+            "content": {
+              "sentence": {
+                "sentences": [
+                  {
+                    "sContent": "A paw print in the dust was a sign that a tiger was close.",
+                    "sCn": "沙土里的一个爪印表明附近有老虎。"
+                  },
+                  {
+                    "sContent": "There were no signs of forced entry into the house.",
+                    "sCn": "没有强行入室的痕迹。"
+                  }
+                ],
+                "desc": "例句"
+              },
+              "usphone": "saɪn",
+              "syno": {
+                "synos": [
+                  {
+                    "pos": "n",
+                    "tran": "迹象；符号；记号；手势",
+                    "hwds": [
+                      {
+                        "w": "symbol"
+                      },
+                      {
+                        "w": "breath"
+                      },
+                      {
+                        "w": "evidence"
+                      },
+                      {
+                        "w": "mark"
+                      },
+                      {
+                        "w": "motion"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vi",
+                    "tran": "签署；签名",
+                    "hwds": [
+                      {
+                        "w": "subscribe"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vt",
+                    "tran": "签署；示意",
+                    "hwds": [
+                      {
+                        "w": "ink"
+                      },
+                      {
+                        "w": "endorse"
+                      }
+                    ]
+                  }
+                ],
+                "desc": "同近"
+              },
+              "ukphone": "saɪn",
+              "ukspeech": "sign&type=1",
+              "star": 0,
+              "phrase": {
+                "phrases": [
+                  {
+                    "pContent": "sign up",
+                    "pCn": "签约雇用，签约参加"
+                  },
+                  {
+                    "pContent": "sign on",
+                    "pCn": "开始广播；签约雇用"
+                  },
+                  {
+                    "pContent": "sign for",
+                    "pCn": "签收"
+                  },
+                  {
+                    "pContent": "sign in",
+                    "pCn": "签到；注册；登记；签收"
+                  },
+                  {
+                    "pContent": "sign up for",
+                    "pCn": "注册，选课；报名参加"
+                  },
+                  {
+                    "pContent": "sign language",
+                    "pCn": "手语；符号语言"
+                  },
+                  {
+                    "pContent": "sign a contract",
+                    "pCn": "签订合同；签合同；签署合同"
+                  },
+                  {
+                    "pContent": "signs and wonders",
+                    "pCn": "神迹奇事"
+                  },
+                  {
+                    "pContent": "traffic sign",
+                    "pCn": "交通标志"
+                  },
+                  {
+                    "pContent": "shop sign",
+                    "pCn": "店铺招牌；牌号"
+                  },
+                  {
+                    "pContent": "warning sign",
+                    "pCn": "警告标志；警报信号"
+                  },
+                  {
+                    "pContent": "stop sign",
+                    "pCn": "停车标志；停止信号/标志"
+                  },
+                  {
+                    "pContent": "star sign",
+                    "pCn": "星座"
+                  },
+                  {
+                    "pContent": "sign off",
+                    "pCn": "停止活动；停止广播"
+                  },
+                  {
+                    "pContent": "road sign",
+                    "pCn": "路标，道路标志"
+                  },
+                  {
+                    "pContent": "zodiac sign",
+                    "pCn": "星座；生肖；黄道十二宫"
+                  },
+                  {
+                    "pContent": "positive sign",
+                    "pCn": "n. 正号"
+                  },
+                  {
+                    "pContent": "sign of the zodiac",
+                    "pCn": "星座老虎机；[天]黄道十二宫"
+                  },
+                  {
+                    "pContent": "sign out",
+                    "pCn": "签名登记离开；用签名记录离开的时间"
+                  },
+                  {
+                    "pContent": "equal sign",
+                    "pCn": "等号"
+                  }
+                ],
+                "desc": "短语"
+              },
+              "speech": "sign",
+              "relWord": {
+                "rels": [
+                  {
+                    "pos": "adj",
+                    "words": [
+                      {
+                        "hwd": "signal",
+                        "tran": " 显著的；作为信号的"
+                      },
+                      {
+                        "hwd": "signed",
+                        "tran": " 有符号的；已签字的；有正负之分的"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "n",
+                    "words": [
+                      {
+                        "hwd": "signal",
+                        "tran": " 信号；暗号；导火线"
+                      },
+                      {
+                        "hwd": "signage",
+                        "tran": " 引导标示"
+                      },
+                      {
+                        "hwd": "signaling",
+                        "tran": " 发信号；打信号"
+                      },
+                      {
+                        "hwd": "signing",
+                        "tran": " 签署；签字"
+                      },
+                      {
+                        "hwd": "signer",
+                        "tran": " 签名者；用手势示意者"
+                      },
+                      {
+                        "hwd": "signaler",
+                        "tran": " 信号装置；信号员"
+                      },
+                      {
+                        "hwd": "signalisation",
+                        "tran": " 信号通知"
+                      },
+                      {
+                        "hwd": "signalization",
+                        "tran": " 信号作用"
+                      },
+                      {
+                        "hwd": "signaller",
+                        "tran": " 通讯兵；信号装置"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "v",
+                    "words": [
+                      {
+                        "hwd": "signed",
+                        "tran": " 署名；写下；预示；示意（sign的过去分词）"
+                      },
+                      {
+                        "hwd": "signing",
+                        "tran": " 签字；写下；示意（sign的ing形式）"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vi",
+                    "words": [
+                      {
+                        "hwd": "signal",
+                        "tran": " 发信号"
+                      },
+                      {
+                        "hwd": "signify",
+                        "tran": " 有重要性；要紧；冒充内行"
+                      },
+                      {
+                        "hwd": "signalize",
+                        "tran": " 发信号"
+                      }
+                    ]
+                  },
+                  {
+                    "pos": "vt",
+                    "words": [
+                      {
+                        "hwd": "signal",
+                        "tran": " 标志；用信号通知"
+                      },
+                      {
+                        "hwd": "signify",
+                        "tran": " 表示；意味；预示"
+                      },
+                      {
+                        "hwd": "signalise",
+                        "tran": " 使…显著；用信号通知；庆祝；突出地表明"
+                      },
+                      {
+                        "hwd": "signalize",
+                        "tran": " 使显眼；使著名；向…发信号"
+                      }
+                    ]
+                  }
+                ],
+                "desc": "同根"
+              },
+              "usspeech": "sign&type=2",
+              "trans": [
+                {
+                  "tranCn": "记号；标志；征兆",
+                  "descOther": "英释",
+                  "descCn": "中释",
+                  "pos": "n",
+                  "tranOther": "an event, fact etc that shows that something is happening or that something is true or exists"
+                },
+                {
+                  "tranCn": "签名",
+                  "descOther": "英释",
+                  "descCn": "中释",
+                  "pos": "v",
+                  "tranOther": "to write your  signature  on something to show that you wrote it, agree with it, or were present"
+                }
+              ]
+            }
+          }
+        },
+        "bookId": "IELTSluan_2"
+      }
+    ]
+  },
+  "DictionaryData": {
+    "source_name": "DictionaryData",
+    "file_type": "CSV (word.csv, book.csv)",
+    "sample_books": [
+      {
+        "bk_id>bk_parent_id>bk_level>bk_order>bk_name>bk_item_num>bk_direct_item_num>bk_author>bk_book>bk_comment>bk_orgnization>bk_publisher>bk_version>bk_flag": "c9f0f895fb98ab9159f51fd0>0>1>6.0>大学英语四级词汇>74062>0>>>>>>>"
+      },
+      {
+        "bk_id>bk_parent_id>bk_level>bk_order>bk_name>bk_item_num>bk_direct_item_num>bk_author>bk_book>bk_comment>bk_orgnization>bk_publisher>bk_version>bk_flag": "45c48cce2e2d7fbdea1afc51>0>1>0.0>小学英语>15233>0>>>>>>>"
+      }
+    ],
+    "sample_words": [
+      {
+        "vc_id>vc_vocabulary>vc_phonetic_uk>vc_phonetic_us>vc_frequency>vc_difficulty>vc_acknowledge_rate": "57067c89a172044907c6698e>superspecies>[su:pərsˈpi:ʃi:z]>[supɚsˈpiʃiz]>0.0>1>0.664122"
+      },
+      {
+        "vc_id>vc_vocabulary>vc_phonetic_uk>vc_phonetic_us>vc_frequency>vc_difficulty>vc_acknowledge_rate": "57067c89a172044907c669b0>for sb.'s own part>[fə ˈsʌmbədɪz əʊn pa:t]>[fə ˈsʌmbədɪz oʊn part]>0.0>1>0.679688"
+      }
+    ]
+  },
+  "ECDICT": {
+    "source_name": "ECDICT",
+    "file_type": "CSV",
+    "sample_records": [
+      {
+        "word": "'hood",
+        "phonetic": "hʊd",
+        "definition": "",
+        "translation": "n. 罩；风帽；（布质）面罩；学位连领帽（表示学位种类）\\nv. 覆盖；用头巾包；使(马,鹰等)戴头罩；给…加罩\\n[网络] 胡德；兜帽；引擎盖",
+        "pos": "",
+        "collins": "",
+        "oxford": "",
+        "tag": "",
+        "bnc": "0",
+        "frq": "0",
+        "exchange": "",
+        "detail": "",
+        "audio": ""
+      },
+      {
+        "word": "'s Gravenhage",
+        "phonetic": ",skrɑ:vən'hɑ:ɡə",
+        "definition": "",
+        "translation": "[荷兰语]海牙(= Hague)",
+        "pos": "",
+        "collins": "",
+        "oxford": "",
+        "tag": "",
+        "bnc": "0",
+        "frq": "0",
+        "exchange": "",
+        "detail": "",
+        "audio": ""
+      },
+      {
+        "word": "'tween",
+        "phonetic": "twi:n",
+        "definition": "",
+        "translation": "prep. [诗歌用语] = between [亦作 tweeny]",
+        "pos": "",
+        "collins": "",
+        "oxford": "",
+        "tag": "",
+        "bnc": "0",
+        "frq": "0",
+        "exchange": "",
+        "detail": "",
+        "audio": ""
+      }
+    ]
+  },
+  "xingrong-courses": {
+    "source_name": "xingrong-courses",
+    "file_type": "TypeScript / PDF Parser Code",
+    "code_snippet": "import fs from \"node:fs\";\nimport path from \"node:path\";\n\nimport { db } from \"@earthworm/db\";\nimport {\n  coursePack,\n  course as courseSchema,\n  statement as statementSchema,\n} from \"@earthworm/schema\";\n\ntype Statement = typeof statementSchema.$inferInsert;\n\nconst courses = fs.readdirSync(path.resolve(__dirname, \"../data/courses\"));\n\n(async function () {\n  await db.delete(coursePack);\n  await db.delete(statementSchema);\n  await db.delete(courseSchema);\n\n  const [coursePackEntity] = await db\n    .insert(coursePack)\n    .values({\n      order: 1,\n      title: \"星荣零基础学英语\",\n      description: \"最适合零基础入门的课程\",\n      creatorId: \"1\",\n      shareLevel: \"public\",\n      isFree: true,\n      cover:\n        \"https://earthworm-prod-1312884695.cos.ap-beijing.myqcloud.com/course-packs/xingrong.jpg\",\n    })\n    .returning();\n\n  const courseList = await Promise.all(\n    courses.map(async (courseFileName, index) => {\n      const courseName = path.parse(courseFileName).name;\n      const [course] = await db\n        .insert(courseSchema)\n        .values({\n          coursePackId: coursePackEntity.id,\n"
+  }
+}
