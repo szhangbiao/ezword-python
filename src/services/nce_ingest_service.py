@@ -14,7 +14,6 @@ import os
 import re
 import json
 import logging
-import requests
 from typing import Dict, Any, List, Optional
 
 from src.config import SOURCES_DIR, EXAMPLES_DIR, INGEST_API_URL, INGEST_API_KEY
@@ -63,6 +62,11 @@ def upload_asset_file(file_path: str, kind: str, api_base_url: str, api_key: str
     upload_url = f"{api_base_url.rstrip('/')}/api/v1/ingest/assets/upload?kind={kind}"
     headers = {"X-API-Key": api_key}
     mime_type = "audio/mpeg" if file_path.endswith(".mp3") else "application/octet-stream"
+
+    try:
+        import requests
+    except ImportError as exc:
+        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
 
     try:
         with open(file_path, 'rb') as f:
@@ -147,6 +151,9 @@ def build_nce_course_tree(
 
     if not os.path.exists(book_json_path):
         raise FileNotFoundError(f"未找到 {nce_code} 的配置文件: {book_json_path}")
+
+    if upload_assets and not api_key:
+        raise ValueError("上传素材需要显式提供 api_key，禁止隐式使用默认凭证")
 
     meta = NCE_META_MAP.get(nce_code, {
         "title": f"新概念英语 {nce_code}",
@@ -237,11 +244,14 @@ def ingest_nce_course(
     nce_code: str = "NCE1",
     max_units: Optional[int] = None,
     api_url: str = INGEST_API_URL,
-    api_key: str = INGEST_API_KEY
+    api_key: str = INGEST_API_KEY,
+    upload_assets: bool = False
 ) -> Dict[str, Any]:
-    """一键构建并提交 NCE 课程至 Ingest API 通道"""
+    """一键构建并提交 NCE 课程至 Ingest API 通道；素材上传需显式开启"""
+    if upload_assets and not api_key:
+        raise ValueError("上传素材需要显式提供 api_key，禁止隐式使用默认凭证")
+
     api_base_url = api_url.rsplit('/api/', 1)[0] if '/api/' in api_url else "http://localhost:3000"
-    upload_assets = bool(api_key)
 
     course_tree = build_nce_course_tree(
         nce_code=nce_code,
@@ -260,6 +270,11 @@ def ingest_nce_course(
             json.dump(course_tree, f, ensure_ascii=False, indent=2)
         logging.info(f"课程树 JSON 离线保存成功: {out_file}")
         return {"success": True, "offline_file": out_file}
+
+    try:
+        import requests
+    except ImportError as exc:
+        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
 
     logging.info(f"正在向 Ingest API 幂等提交整树课程: {api_url} ...")
     headers = {

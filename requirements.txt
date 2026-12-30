@@ -1,0 +1,3 @@
+# ezword-python 运行时依赖
+# 离线生成 JSON（--target json）无需任何第三方依赖；仅调用 Ingest API 时需要 requests
+requests>=2.31,<3

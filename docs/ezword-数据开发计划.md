@@ -26,16 +26,19 @@
 
 ### 阶段三：生产级 Python ETL 架构设计与 Ingest API 入库
 - **目标**：按照**项目级别、模块化、可重复运行（幂等）、易维护**的规范设计 ETL 架构，并统一通过 Ingest API 执行全量数据入库。
-- **架构设计**：
-  - `src/config.py`：统一环境变量配置（`INGEST_API_URL`, `INGEST_API_KEY`, 批处理大小等）。
-  - `src/parsers/`：针对各源数据的独立解析模块（`dict_parser.py`, `ecdict_parser.py` 等）。
-  - `src/transformers/`：标准五层树转换层，将源数据转为 `CoursePack` 统一契约。
-  - `src/services/`：数据推送服务（`api_service.py` 负责构建规范 JSON 报文并调用 `POST /api/v1/ingest/courses/upsert` 通道）。
-  - `main.py`：统一 CLI 控制台命令行入口，支持参数化调度。
+- **架构设计（已落地）**：
+  - `src/config.py`：路径与默认分包参数；`INGEST_API_URL` 可由环境变量覆盖，`INGEST_API_KEY` 无默认值，必须由 `INGEST_API_KEY` 环境变量或 `--api-key` 显式提供。
+  - `src/parsers/`：按源分立的解析模块（`dict_parser.py`, `ecdict_parser.py`, `nce_parser.py`, `xingrong_parser.py`）。
+  - `src/transformers/ezword_builder.py`：标准五层树构建层，将源数据转为 `CoursePack` 统一契约。
+  - `src/services/`：按源分立的 4 个导入服务（`dict_ingest_service.py`, `ecdict_ingest_service.py`, `nce_ingest_service.py`, `xingrong_ingest_service.py`），各自构建整树并调用 `POST /api/v1/ingest/courses/upsert`；NCE 服务额外支持先上传 MP3/LRC 素材获取 `audioAssetId` / `lrcAssetId`，且仅在显式开启 `--upload-assets` 时上传。
+  - `main.py`：统一 CLI 入口，默认 `--target json` 离线产出到 `data/export/`，显式 `--target api` 才提交网络请求；`--source` 支持 `dict` / `ecdict` / `nce` / `xingrong`。
+  - `requirements.txt`：仅 `requests` 一个第三方依赖，且按需导入，离线 JSON 生成零依赖。
+  - `tests/test_pipeline.py`：标准库 `unittest` 覆盖构建器、解析器、凭证安全与 CLI 参数校验。
 - **任务**：
-  1. 建立 `src/` 包结构，实现模块分离与单元容错。
-  2. 实现整树幂等提交机制：通过 Ingest API Upsert 通道提交（`externalId + source` 确保重入安全）。
-  3. 配置标准 `logging` 模块，记录解析、转换、推送的详细日志与响应状态。
+  1. 建立 `src/` 包结构，实现模块分离与单元容错。（已完成）
+  2. 实现整树幂等提交机制：通过 Ingest API Upsert 通道提交（`externalId + source` 确保重入安全）。（已完成，当前仍以小规模采样验证为主）
+  3. 配置标准 `logging` 模块，记录解析、转换、推送的详细日志与响应状态。（已完成）
+  4. 全量数据导入与静态资源导出待推进。
 
 ### 阶段四：静态化资源导出与端到端验证
 - **目标**：适配弱后端 / 纯静态 JAMstack 架构，导出可供前端直接消费的静态资源。

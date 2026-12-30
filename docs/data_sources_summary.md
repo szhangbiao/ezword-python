@@ -99,6 +99,6 @@ graph TD
 ---
 
 ## 3. 采样工具与结论
-已通过脚本 [scripts/sample_extractor.py](file:///D:/booslink/ezword-python/scripts/sample_extractor.py) 完成各源数据的结构采样，样本存放在 [data_sources_samples.json](file:///D:/booslink/ezword-python/docs/data_sources_samples.json) 中。
+已通过脚本 [scripts/sample_extractor.py](../scripts/sample_extractor.py) 完成各源数据的结构采样，样本存放在 [data_sources_samples.json](data_sources_samples.json) 中。
 
 下一步可根据此对齐指南，为各数据源建立模块化的 ETL Parser（置于 `src/parsers/` 下）并导入目标系统。

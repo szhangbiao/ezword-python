@@ -11,7 +11,6 @@ import os
 import csv
 import json
 import logging
-import requests
 from typing import Dict, Any, List
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY
@@ -132,6 +131,11 @@ def ingest_ecdict_course(
     if not api_key:
         logging.warning("未配置 INGEST_API_KEY，跳过在线提交。")
         return {"success": False, "message": "No API Key"}
+
+    try:
+        import requests
+    except ImportError as exc:
+        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
 
     logging.info(f"正在向 Ingest API 提交 ECDICT 权威词库: {api_url} ...")
     headers = {
