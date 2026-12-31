@@ -70,12 +70,25 @@ class BuilderTests(unittest.TestCase):
         line = ezword_builder.build_practice_line(
             "s1", "I like apple.", zh="我喜欢苹果。",
             chunks=["I", "like", "apple", "."], accent_words=[2],
-            start_time_ms=2710, end_time_ms=5610,
+            start_time=2.71, end_time=5.61,
         )
-        self.assertEqual(line["startTimeMs"], 2710)
-        self.assertEqual(line["endTimeMs"], 5610)
+        self.assertEqual(line["startTime"], 2.71)
+        self.assertEqual(line["endTime"], 5.61)
         self.assertEqual(line["chunksJson"], ["I", "like", "apple", "."])
         self.assertEqual(line["accentWordsJson"], [2])
+
+    def test_build_practice_line_with_source(self):
+        line = ezword_builder.build_practice_line(
+            "s2", "Our flight was cancelled.", zh="我们的航班取消了。",
+            source={"level": "CET4", "year": "2017.12", "type": "阅读理解", "paper": "第一套"},
+        )
+        self.assertEqual(
+            line["sourceJson"],
+            {"level": "CET4", "year": "2017.12", "type": "阅读理解", "paper": "第一套"},
+        )
+        # 空值字段不写入
+        line2 = ezword_builder.build_practice_line("s3", "hello", source={"level": "", "year": None})
+        self.assertNotIn("sourceJson", line2)
 
     def test_build_course_pack_skeleton(self):
         pack = ezword_builder.build_course_pack("pack_1", "测试课程", category_id="cat_1")
@@ -160,6 +173,87 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(items[0]["word"], "apple")
         self.assertEqual(items[0]["phonetic"], "/ˈæpl/")
         self.assertEqual(items[0]["sentences"], [("I like apple.", "我喜欢苹果。")])
+        self.assertEqual(items[0]["pos"], "n.")
+        self.assertEqual(items[0]["meaning"], "苹果")
+        self.assertEqual(
+            items[0]["senses"],
+            [{"pos": "n.", "meaning": "苹果", "meaningEn": ""}],
+        )
+
+    def test_parse_dict_zip_multi_pos_and_cleaning(self):
+        # 多词性：pos 与 meaning 必须同源；释义需清洗前导空格与半角分隔符
+        record = {
+            "headWord": "explosive",
+            "content": {
+                "word": {
+                    "content": {
+                        "trans": [
+                            {"pos": "adj", "tranCn": " 爆炸的; 极易引起争论的", "tranOther": " able to explode"},
+                            {"pos": "n", "tranCn": "炸药"},
+                        ],
+                    }
+                }
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = os.path.join(tmp, "multi.zip")
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.writestr("book.json", json.dumps(record, ensure_ascii=False) + "\n")
+            items = dict_parser.parse_dict_zip_file(zip_path, max_words=10)
+
+        item = items[0]
+        self.assertEqual(item["pos"], "adj")
+        self.assertEqual(item["meaning"], "adj. 爆炸的；极易引起争论的；n. 炸药")
+        self.assertEqual(len(item["senses"]), 2)
+        self.assertEqual(item["senses"][1], {"pos": "n", "meaning": "炸药", "meaningEn": ""})
+        self.assertEqual(item["senses"][0]["meaningEn"], "able to explode")
+
+    def test_extract_word_extra_field_mapping(self):
+        # 源结构反直觉处：syno 用 hwds[].w、relWord 用 hwd、exam 答案嵌在 answer 里、
+        # choices 用 choiceIndex、wordRank 在词条顶层
+        inner_c = {
+            "phrase": {"phrases": [{"pContent": "cancel out", "pCn": " 取消；抵销"}]},
+            "syno": {"synos": [{"pos": "vt", "tran": "取消", "hwds": [{"w": "recall"}, {"w": "call it off"}]}]},
+            "relWord": {"rels": [{"pos": "n", "words": [{"hwd": "cancellation", "tran": "取消；删除"}]}]},
+            "antos": {"anto": [{"hwd": "reclaim"}]},
+            "remMethod": {"val": " im + ped(脚) → 拦住脚 → 妨碍"},
+            "picture": "http://example.com/a.png",
+            "usspeech": "impede&type=2",
+            "star": 3,
+            "exam": [{
+                "question": "we have to ___ it.",
+                "answer": {"rightIndex": 4, "explain": "cancel order"},
+                "examType": 1,
+                "choices": [{"choiceIndex": 1, "choice": "postpone"}, {"choiceIndex": 4, "choice": "cancel"}],
+            }],
+            "realExamSentence": {"sentences": [{
+                "sContent": "...it was cancelled...",
+                "sourceInfo": {"paper": "第一套", "level": "CET4", "year": "2017.12", "type": "阅读理解"},
+            }]},
+        }
+        extra, real = dict_parser.extract_word_extra({"wordRank": 12}, inner_c)
+
+        self.assertEqual(extra["phrases"], [{"en": "cancel out", "zh": "取消；抵销"}])
+        self.assertEqual(extra["synos"], [{"pos": "vt", "tran": "取消", "words": ["recall", "call it off"]}])
+        self.assertEqual(extra["rels"], [{"pos": "n", "words": [{"word": "cancellation", "tran": "取消；删除"}]}])
+        self.assertEqual(extra["antos"], ["reclaim"])
+        self.assertEqual(extra["remMethod"], "im + ped(脚) → 拦住脚 → 妨碍")
+        self.assertEqual(extra["picture"], "http://example.com/a.png")
+        self.assertEqual(extra["wordRank"], 12)
+        self.assertEqual(extra["star"], 3)
+        self.assertEqual(
+            extra["exams"],
+            [{"question": "we have to ___ it.",
+              "choices": [{"index": 1, "choice": "postpone"}, {"index": 4, "choice": "cancel"}],
+              "rightIndex": 4, "explain": "cancel order", "examType": 1}],
+        )
+        self.assertEqual(real[0]["en"], "...it was cancelled...")
+        self.assertEqual(real[0]["source"], {"level": "CET4", "year": "2017.12", "type": "阅读理解", "paper": "第一套"})
+
+    def test_extract_word_extra_absent_fields(self):
+        extra, real = dict_parser.extract_word_extra({}, {})
+        self.assertEqual(extra, {})
+        self.assertEqual(real, [])
 
     def test_ecdict_csv_name_is_explicit(self):
         self.assertEqual(ecdict_parser.ECDICT_CSV_NAME, "ecdict.csv")

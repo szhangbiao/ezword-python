@@ -104,8 +104,9 @@ def build_ireader_course_tree(
                     external_id=line_ext_id,
                     en=pl["en"],
                     zh=pl["zh"],
-                    start_time_ms=pl["start_time_ms"],
-                    end_time_ms=pl["end_time_ms"],
+                    # 解析器内部保留毫秒，这里换算为服务端规范的秒
+                    start_time=pl["start_time_ms"] / 1000,
+                    end_time=pl["end_time_ms"] / 1000,
                     sort_order=s_idx
                 ))
 

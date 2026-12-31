@@ -53,6 +53,7 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | `4290` | 429 | 限流 |
 | `5000` | 500 | 内部错误 |
 - 端口由 `.env` 的 `SERVER_PORT` 决定（默认 3000）；`SWAGGER_ENABLED=true` 时可在 `/api/docs` 查接口。
+- ⚠️ **全局 `ValidationPipe({ whitelist: true })`**：请求体里 DTO 未声明的键会被**静默剥离且不报错**。给 ingest 加新字段时必须同步补 DTO，否则数据悄悄丢失。
 - **现成参考实现**：`scripts/verify-ingest.mjs`（`pnpm verify:ingest`）是一条完整的端到端链路 —— 素材上传 → 整树导入 → 幂等重入 → 异常断言 → 补词条 → 后台编辑 → 两次发布与 `.bin` 反序列化校验 → 自清理。写脚本前读它比读本文更快定位调用顺序；`docs/ezword-server-开发计划.md` 3.2 节有接口速览。
 
 ---
@@ -134,6 +135,8 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | `example` | `example` | `example` | String | — | `""` | 英文例句 |
 | `exampleZh` | `example_zh` | `exampleZh` | String | — | `""` | 例句翻译 |
 | `content` | `content` | `content` | String | — | `""` | 扩展正文（长句/阅读段落用） |
+| `sensesJson` | `senses_json` | `senses` | `{pos, meaning, meaningEn}[]` | — | null | 多词性释义列表；`pos`/`meaning`/`meaningEn` 均可空。顶层 `pos`/`meaning` 与之同源派生 |
+| `extraJson` | `extra_json` | `extra` | `IngestWordExtraDto` | — | null | 词条扩展信息，结构见 §6.1 |
 | `audioAssetId` | `audio_asset_id` | — | String | — | null | 指向 `staging_assets.id`，见 §8 |
 | `audioFileId` | `audio_file_id` | `audioFileId` | String | — | `""` | 发布后云端 fileID；导入阶段一般不传 |
 | `sortOrder` | `sort_order` | `sortOrder` | Int ≥0 | — | `0` | 升序打包 |
@@ -149,8 +152,9 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | `zh` | `zh` | `zh` | String | — | `""` |
 | `chunksJson` | `chunks_json` | `chunks` | `string[]` | — | `[]` |
 | `accentWordsJson` | `accent_words_json` | `accentWords` | `number[]` | — | `[]` |
-| `startTimeMs` | `start_time_ms` | `startTimeMs` | Int ≥0 | — | null | 练习句在课次整段音频中的开始时间（毫秒，对应 LRC 时间戳） |
-| `endTimeMs` | `end_time_ms` | `endTimeMs` | Int ≥0 | — | null | 练习句在课次整段音频中的结束时间（毫秒） |
+| `startTime` | `start_time` | `startTime` | Float（**秒**） | — | null | 练习句在课次整段音频中的开始时间。**注意单位是秒**，LRC 毫秒时间戳需自行换算 |
+| `endTime` | `end_time` | `endTime` | Float（**秒**） | — | null | 练习句在课次整段音频中的结束时间（秒） |
+| `sourceJson` | `source_json` | `source` | `{level, year, type, paper}` | — | null | 例句出处（真题级别/年份/题型/卷次），均可空 |
 | `audioAssetId` | `audio_asset_id` | — | String | — | null |
 | `audioFileId` | `audio_file_id` | `audioFileId` | String | — | `""` |
 | `sortOrder` | `sort_order` | `sortOrder` | Int ≥0 | — | `0` |
@@ -184,6 +188,25 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 ⚠️ **口径差异**：`IngestCourseDto.tagsJson` 的类型声明写成了 `Record<string, string[]>`，但后台 `CoursePackService.validateCategoryAndTags()` 按 `Record<string, string>` 校验（组名 → 选项字符串，且选项必须存在于该分类的筛选标签组）。ingest 服务**不做标签校验，直接原样入库**，所以传 `string[]` 能通过导入，但之后在后台编辑课程时该标签会被静默丢弃。**脚本请按 `Record<string, string>` 传**，并保证 `categoryId` 对应的分类已有同名筛选组与选项。
 
 `visibility=assigned` 时发布完整性校验要求 `assignedPhonesJson` 非空；但 ingest 未暴露该字段，所以导入的定向课程需由后台补齐名单后才能发布。
+
+### 6.1 `extraJson`（词条扩展信息，2026-12 新增）
+
+对应 dict 词书源数据的长尾字段，全部可空、按需提供，发布时打包进 proto `WordExtra`：
+
+| 键 | 类型 | 对应 dict 源 | 说明 |
+| --- | --- | --- | --- |
+| `phrases` | `{en, zh}[]` | `phrase.phrases[].pContent/pCn` | 短语 |
+| `synos` | `{pos, tran, words: string[]}[]` | `syno.synos[].{pos, tran, hwds[].w}` | 同近义词（源键名是 `hwds[].w`） |
+| `rels` | `{pos, words: {word, tran}[]}[]` | `relWord.rels[].{pos, words[].hwd}` | 同根词（源键名是 `hwd`） |
+| `antos` | `string[]` | `antos.anto[].hwd` | 反义词 |
+| `remMethod` | `string` | `remMethod.val` | 词根记忆法 |
+| `picture` | `string` | `picture` | 词条配图 URL（客户端展示需自行处理） |
+| `usspeech` / `ukspeech` | `string` | 同名 | 美音/英音发音参数（如 `cancel&type=2`；调用发音需额外对接，ingest 只存参数） |
+| `wordRank` | `int` | 词条顶层 `wordRank` | 词频序号（源里不在 `content.word.content` 里） |
+| `star` | `int` | `star` | 星级 |
+| `exams` | `{question, choices: {index, choice}[], rightIndex, explain, examType}[]` | `exam[].{question, answer.{rightIndex, explain}, examType, choices[].choiceIndex}` | 真题选择题（源答案嵌在 `answer` 里、选项键是 `choiceIndex`） |
+
+`sensesJson` 对应 dict 源 `trans[].{pos, tranCn, tranOther}`（`tranOther` 即英文释义 `meaningEn`）。
 
 ---
 
@@ -248,8 +271,9 @@ curl -s -X POST http://localhost:3000/api/v1/ingest/courses/upsert \
               "zh": "我喜欢苹果。",
               "chunksJson": ["I", "like", "apple", "."],
               "accentWordsJson": [2],
-              "startTimeMs": 2710,
-              "endTimeMs": 5610,
+              "startTime": 2.71,
+              "endTime": 5.61,
+              "sourceJson": {"level": "CET4", "year": "2017.12", "type": "阅读理解", "paper": "第一套"},
               "sortOrder": 0
             }
           ]
@@ -404,18 +428,10 @@ GET  /api/v1/admin/review-publish/history             发布历史
 
 ---
 
-## 12. 关于长音频 (MP3) 与 LRC 字幕时间戳的扩展建议（针对新概念 NCE 等语料）
+## 12. 关于长音频 (MP3) 与 LRC 字幕时间戳（针对新概念 NCE 等语料，已实现）
 
-当前暂定 DTO 结构中，`audioAssetId` / `audioFileId` 仅挂载在单词 (`words`) 与单句 (`practice_lines`) 上，且未包含 LRC 时间戳字段。
-
-为了完美支撑新概念英语 (NCE) 等**章节级 MP3 + LRC 双语字幕**的朗读与点句跟读场景，建议在后端表结构和 DTO 中扩展以下字段：
-
-1. **章节 / 课次层音频支持**：
-   - 在 `course_chapters` 或 `course_lessons` 表中增加 `audio_asset_id` 与 `audio_file_id` 字段，用以挂载整章 MP3 语音（如 `001&002.Excuse Me.mp3`）。
-2. **练习句时间戳支持**：
-   - 在 `practice_lines` 表中增加 `start_time` 与 `end_time`（单位：秒，浮点数，如 `18.26` 与 `21.44`），或 `start_time_ms` 与 `end_time_ms`（单位：毫秒，整数）。
-3. **临时/兼容过渡方案**：
-   - 若暂时不改动服务端 Prisma Schema，可在入库时使用 `ffmpeg` 根据 LRC 时间戳将整章 MP3 自动裁切为单句 MP3，并将每句的素材 ID 填入 `practice_lines.audioAssetId`。
+1. **章节 / 课次层音频**：`course_lessons` 已有 `audio_asset_id` / `audio_file_id` 与 `lrc_asset_id` / `lrc_file_id`，整课 MP3 与 LRC 字幕走双轨挂载（见 §8.1）。
+2. **练习句时间戳**：`practice_lines.start_time` / `end_time` 已落地，**单位为秒（Float）**，如 `18.26` 与 `21.44`；DTO 字段为 `startTime` / `endTime`，proto 字段同名 double。脚本从 LRC（毫秒）换算时需除以 1000。
 
 ---
 

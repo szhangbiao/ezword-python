@@ -31,6 +31,13 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
 ```
 - 幂等要求：所有节点必须具备全局唯一的 `externalId`，保持简短可识别（如 `nce1`, `nce85_1`, `yl_3a`, `dict_cet43`, `oxf_basic`, `col_basic`）。
 
+**词条 / 练习句扩展字段（2026-12 起，服务端已支持）**：
+- `words.sensesJson`：多词性释义 `{pos, meaning, meaningEn}[]`，顶层 `pos`/`meaning` 必须与之同源派生（dict 源多词性词条拼成 `adj. xxx；n. xxx`）。
+- `words.extraJson`：dict 长尾字段（phrases/synos/rels/antos/remMethod/picture/usspeech/ukspeech/wordRank/star/exams），结构见《课程结构与导入字段说明》§6.1。
+- `practice_lines.startTime` / `endTime`：**单位是秒（Float）**，不是毫秒；LRC 毫秒时间戳需除以 1000。字段名没有 `Ms` 后缀。
+- `practice_lines.sourceJson`：例句出处 `{level, year, type, paper}`（真题级别/年份/题型/卷次）。
+- ⚠️ 服务端全局 `ValidationPipe({ whitelist: true })` 会**静默剥离** DTO 未声明的字段：新增字段必须先改 `ezword-server` 的 `ingest.dto.ts` 再使用。
+
 2. **独立查词 SQLite 数据库（面向 CloudBase CDN 托管与本地查词）**：
 - `db/ecdict_master.db`：770,611 词全量底座。
 - `db/ecdict_core.db`：8,669 词精简高频库。

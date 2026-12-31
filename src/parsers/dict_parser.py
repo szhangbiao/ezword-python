@@ -7,6 +7,7 @@ ezword-python - dict (kajweb/dict) Wordbook Parser
 """
 
 import os
+import re
 import zipfile
 import json
 import logging
@@ -16,6 +17,29 @@ from src.config import SOURCES_DIR, EXAMPLES_DIR
 
 BOOK_LISTS_FILE = os.path.join(SOURCES_DIR, "dict", "bookLists.txt")
 BOOK_DIR = os.path.join(SOURCES_DIR, "dict", "book")
+
+_SEMI_SPACE = re.compile(r"[;；]\s*")
+_COMMA_SPACE = re.compile(r"[,，]\s*")
+
+
+def clean_meaning(text: str) -> str:
+    """清洗中文释义：去首尾空白、收敛连续空白、分隔符统一为全角
+
+    源数据形如 " 取消， 撤销； 删去"，存在前导空格、全角/半角分隔符混用。
+    """
+    if not text:
+        return ""
+    t = re.sub(r"\s+", " ", str(text).strip())
+    t = _SEMI_SPACE.sub("；", t)
+    t = _COMMA_SPACE.sub("，", t)
+    return t.strip()
+
+
+def clean_text(text: str) -> str:
+    """清洗通用文本（英文释义等）：只去空白，不动标点"""
+    if not text:
+        return ""
+    return re.sub(r"\s+", " ", str(text).strip())
 
 
 def get_dict_book_catalog() -> List[Dict[str, Any]]:
@@ -51,6 +75,146 @@ def get_dict_book_catalog() -> List[Dict[str, Any]]:
         })
     return result_catalog
 
+def extract_word_extra(data: dict, inner_c: dict):
+    """从词条源数据提取扩展信息（extra）与真题例句列表
+
+    返回 (extra: dict, real_exam_sentences: list)。
+    源结构易踩坑处：
+    - syno.synos[].hwds[].w（同近词列表）
+    - relWord.rels[].words[].hwd（同根词，键名是 hwd 不是 word）
+    - antos.anto[].hwd（反义词）
+    - exam[].answer.{rightIndex, explain}（答案嵌在 answer 里）、choices[].choiceIndex
+    - realExamSentence.sentences[].sourceInfo.{level, year, type, paper}，无中文翻译
+    - wordRank 在词条顶层 data.wordRank，不在 content.word.content 里
+    """
+    extra = {}
+
+    phrases = []
+    phr_node = inner_c.get('phrase', {})
+    for p in (phr_node.get('phrases', []) if isinstance(phr_node, dict) else []):
+        en = clean_text(p.get('pContent', ''))
+        zh = clean_meaning(p.get('pCn', ''))
+        if en:
+            phrases.append({"en": en, "zh": zh})
+    if phrases:
+        extra["phrases"] = phrases
+
+    synos = []
+    syno_node = inner_c.get('syno', {})
+    for s in (syno_node.get('synos', []) if isinstance(syno_node, dict) else []):
+        if not isinstance(s, dict):
+            continue
+        words = [clean_text(w.get('w', '')) for w in (s.get('hwds', []) or []) if isinstance(w, dict)]
+        words = [w for w in words if w]
+        if words:
+            synos.append({
+                "pos": clean_text(s.get('pos', '')),
+                "tran": clean_meaning(s.get('tran', '')),
+                "words": words,
+            })
+    if synos:
+        extra["synos"] = synos
+
+    rels = []
+    rel_node = inner_c.get('relWord', {})
+    for r in (rel_node.get('rels', []) if isinstance(rel_node, dict) else []):
+        if not isinstance(r, dict):
+            continue
+        words = [
+            {"word": clean_text(w.get('hwd', '')), "tran": clean_meaning(w.get('tran', ''))}
+            for w in (r.get('words', []) or []) if isinstance(w, dict)
+        ]
+        words = [w for w in words if w["word"]]
+        if words:
+            rels.append({"pos": clean_text(r.get('pos', '')), "words": words})
+    if rels:
+        extra["rels"] = rels
+
+    antos = []
+    anto_node = inner_c.get('antos', {})
+    for a in (anto_node.get('anto', []) if isinstance(anto_node, dict) else []):
+        if isinstance(a, dict):
+            hwd = clean_text(a.get('hwd', ''))
+            if hwd:
+                antos.append(hwd)
+        elif isinstance(a, str) and a.strip():
+            antos.append(clean_text(a))
+    if antos:
+        extra["antos"] = antos
+
+    rem_node = inner_c.get('remMethod', {})
+    if isinstance(rem_node, dict):
+        val = clean_meaning(rem_node.get('val', ''))
+        if val:
+            extra["remMethod"] = val
+
+    pic = inner_c.get('picture', '')
+    if isinstance(pic, str) and pic.strip():
+        extra["picture"] = pic.strip()
+
+    for key in ('usspeech', 'ukspeech'):
+        v = inner_c.get(key, '')
+        if isinstance(v, str) and v.strip():
+            extra[key] = v.strip()
+
+    rank = data.get('wordRank')
+    if isinstance(rank, (int, float)):
+        extra["wordRank"] = int(rank)
+
+    star = inner_c.get('star')
+    if isinstance(star, (int, float)):
+        extra["star"] = int(star)
+
+    exams = []
+    for e in (inner_c.get('exam', []) or []):
+        if not isinstance(e, dict):
+            continue
+        choices = []
+        for c in (e.get('choices', []) or []):
+            if not isinstance(c, dict):
+                continue
+            choice_text = clean_text(c.get('choice', ''))
+            if choice_text:
+                choices.append({"index": c.get('choiceIndex'), "choice": choice_text})
+        answer = e.get('answer') if isinstance(e.get('answer'), dict) else {}
+        question = clean_text(e.get('question', ''))
+        if not question and not choices:
+            continue
+        exam_item = {"question": question, "choices": choices}
+        if answer.get('rightIndex') is not None:
+            exam_item["rightIndex"] = answer.get('rightIndex')
+        explain = clean_meaning(answer.get('explain', ''))
+        if explain:
+            exam_item["explain"] = explain
+        if e.get('examType') is not None:
+            exam_item["examType"] = e.get('examType')
+        exams.append(exam_item)
+    if exams:
+        extra["exams"] = exams
+
+    real_sentences = []
+    res_node = inner_c.get('realExamSentence', {})
+    for s in (res_node.get('sentences', []) if isinstance(res_node, dict) else []):
+        if not isinstance(s, dict):
+            continue
+        content = clean_text(s.get('sContent', ''))
+        if not content:
+            continue
+        src_info = s.get('sourceInfo') if isinstance(s.get('sourceInfo'), dict) else {}
+        real_sentences.append({
+            "en": content,
+            "zh": clean_meaning(s.get('sCn', '')),  # 源数据通常无中文翻译
+            "source": {
+                "level": clean_text(src_info.get('level', '')),
+                "year": clean_text(src_info.get('year', '')),
+                "type": clean_text(src_info.get('type', '')),
+                "paper": clean_text(src_info.get('paper', '')),
+            },
+        })
+
+    return extra, real_sentences
+
+
 def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, Any]]:
     """从 ZIP 文件中解析出归一化的词条及例句结构"""
     raw_items = []
@@ -83,8 +247,10 @@ def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, A
                     head_word = head_word.strip().lower()
 
                     usphone, ukphone = "", ""
-                    trans_list = []
+                    senses = []
                     sentences = []
+                    extra = {}
+                    real_exam_sentences = []
 
                     content_node = data.get('content', {})
                     if isinstance(content_node, dict):
@@ -94,31 +260,53 @@ def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, A
                             usphone = inner_c.get('usphone', '')
                             ukphone = inner_c.get('ukphone', '')
 
-                            trans_nodes = inner_c.get('trans', [])
-                            for t in trans_nodes:
-                                pos = t.get('pos', '')
-                                tran_cn = t.get('tranCn', '')
+                            # 保留全部词性条目，pos 与释义一一对应，杜绝词性错配
+                            for t in inner_c.get('trans', []):
+                                tran_cn = clean_meaning(t.get('tranCn', ''))
                                 if tran_cn:
-                                    trans_list.append((pos, tran_cn))
+                                    senses.append({
+                                        "pos": clean_text(t.get('pos', '')),
+                                        "meaning": tran_cn,
+                                        "meaningEn": clean_text(t.get('tranOther', '')),
+                                    })
 
                             sent_node = inner_c.get('sentence', {})
                             if isinstance(sent_node, dict):
                                 for s in sent_node.get('sentences', []):
-                                    s_content = s.get('sContent', '')
-                                    s_cn = s.get('sCn', '')
+                                    s_content = clean_text(s.get('sContent', ''))
+                                    s_cn = clean_meaning(s.get('sCn', ''))
                                     if s_content:
                                         sentences.append((s_content, s_cn))
 
                     phonetic = f"/{ukphone or usphone}/" if (ukphone or usphone) else ""
-                    pos_str = trans_list[0][0] if trans_list else ""
-                    meaning_str = "; ".join([t[1] for t in trans_list]) if trans_list else "暂无释义"
+
+                    if isinstance(content_node, dict) and isinstance(content_node.get('word', {}), dict):
+                        extra, real_exam_sentences = extract_word_extra(data, inner_c)
+
+                    # 顶层 pos/meaning 由 senses 同源派生：
+                    # 单词性直接取；多词性拼成 "adj. xxx；n. xxx"，保证词性与释义一致
+                    if len(senses) == 1:
+                        pos_str = senses[0]["pos"]
+                        meaning_str = senses[0]["meaning"]
+                    elif senses:
+                        pos_str = senses[0]["pos"]
+                        meaning_str = "；".join(
+                            f"{s['pos']}. {s['meaning']}" if s["pos"] else s["meaning"]
+                            for s in senses
+                        )
+                    else:
+                        pos_str = ""
+                        meaning_str = "暂无释义"
 
                     raw_items.append({
                         "word": head_word,
                         "phonetic": phonetic,
                         "pos": pos_str,
                         "meaning": meaning_str,
-                        "sentences": sentences
+                        "senses": senses,
+                        "extra": extra,
+                        "sentences": sentences,
+                        "real_exam_sentences": real_exam_sentences
                     })
 
                     if len(raw_items) >= max_words:

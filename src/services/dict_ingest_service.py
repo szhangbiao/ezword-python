@@ -115,21 +115,39 @@ def build_dict_wordbook_tree(
 
             for w_idx, item in enumerate(l_words_raw):
                 w_ext_id = f"{l_ext_id}/item_{w_idx + 1}/w"
+                item_sentences = item.get("sentences", [])
+                # 词条卡片挂首条例句，摆脱"裸词"；全部例句仍进入练习句
+                first_en, first_zh = item_sentences[0] if item_sentences else ("", "")
                 ez_words.append(build_word_item(
                     external_id=w_ext_id,
                     word=item["word"],
                     phonetic=item["phonetic"],
                     pos=item["pos"],
                     meaning=item["meaning"],
+                    example=first_en,
+                    example_zh=first_zh,
+                    senses=item.get("senses"),
+                    extra=item.get("extra"),
                     sort_order=w_idx
                 ))
 
-                for s_idx, s in enumerate(item.get("sentences", [])):
+                for s_idx, s in enumerate(item_sentences):
                     s_ext_id = f"{l_ext_id}/item_{w_idx + 1}/s_{s_idx + 1}"
                     ez_lines.append(build_practice_line(
                         external_id=s_ext_id,
                         en=s[0],
                         zh=s[1],
+                        sort_order=len(ez_lines)
+                    ))
+
+                # 真题例句进练习句，并携带出处（级别/年份/题型/卷次）
+                for re_idx, re_s in enumerate(item.get("real_exam_sentences", [])):
+                    re_ext_id = f"{l_ext_id}/item_{w_idx + 1}/r_{re_idx + 1}"
+                    ez_lines.append(build_practice_line(
+                        external_id=re_ext_id,
+                        en=re_s["en"],
+                        zh=re_s["zh"],
+                        source=re_s["source"],
                         sort_order=len(ez_lines)
                     ))
 
