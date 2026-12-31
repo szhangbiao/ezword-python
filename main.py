@@ -8,6 +8,8 @@ ezword-python 统一命令行入口 (CLI Orchestrator)
     python main.py --source dict --target json
     python main.py --source nce --nce-code NCE1 --max-units 3
     python main.py --source ecdict        # 生成牛津与柯林斯阶梯课程 JSON（需先有 ecdict_master.db）
+    python main.py --source ecdict --output some/dir   # --output 为输出目录，默认 data/examples
+    python main.py --source ecdict --max-words 300     # 牛津/柯林斯各维度采样上限
     python main.py --source ecdict-db     # 构建独立查词 SQLite 数据库 (ecdict_core.db & ecdict_master.db)
 
 通过官方 Ingest API 幂等入库（凭证与地址从项目根目录 .env 或进程环境变量读取）：
@@ -19,14 +21,13 @@ ezword-python 统一命令行入口 (CLI Orchestrator)
 """
 
 import argparse
-import json
 import logging
 import os
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from src.config import EXPORT_DIR, INGEST_API_KEY, INGEST_API_URL
+from src.config import EXPORT_DIR, EXAMPLES_DIR, INGEST_API_KEY, INGEST_API_URL
 from src.services import (
     dict_ingest_service,
     ireader_ingest_service,
@@ -34,6 +35,7 @@ from src.services import (
     ecdict_ingest_service,
     dictionary_db_builder,
 )
+from src.services.ingest_client import post_course_tree, save_tree_offline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("ezword")
@@ -54,7 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
         default="json",
         help="输出目标：json 离线生成（默认）或 api 幂等入库",
     )
-    parser.add_argument("--output", help="离线 JSON 输出路径（仅 --target json）")
+    parser.add_argument(
+        "--output",
+        help="离线 JSON 输出路径（仅 --target json）；--source ecdict 时为输出目录，默认 data/examples",
+    )
     parser.add_argument("--api-url", default=INGEST_API_URL, help="Ingest courses/upsert 地址")
     parser.add_argument(
         "--api-key",
@@ -66,7 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="上传 MP3/LRC 素材并挂载 assetId（仅 --source nce 且 --target api）",
     )
-    parser.add_argument("--max-words", type=int, help="dict / ecdict 词条采样上限")
+    parser.add_argument(
+        "--max-words",
+        type=int,
+        help="词条采样上限：dict 为单本词书上限；ecdict 为牛津/柯林斯各维度的查询上限",
+    )
     parser.add_argument("--max-units", type=int, help="nce 单元采样上限")
     parser.add_argument("--max-courses", type=int, help="xingrong 课程采样上限")
     parser.add_argument("--nce-code", default="NCE1", help="NCE 教材代号，如 NCE1~NCE4")
@@ -135,44 +144,37 @@ def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") 
 
 
 def submit_course_tree(tree: Dict[str, Any], api_url: str, api_key: str) -> Dict[str, Any]:
-    """向 Ingest API 提交五层树，仅在真正调用网络时加载 requests"""
-    try:
-        import requests
-    except ImportError as exc:
-        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
-
-    headers = {"Content-Type": "application/json", "X-API-Key": api_key}
-    logger.info("正在向 Ingest API 幂等提交课程 [%s]: %s", tree.get("externalId"), api_url)
-    try:
-        response = requests.post(api_url, json=tree, headers=headers, timeout=60)
-        response.raise_for_status()
-        payload = response.json()
-    except Exception as exc:
-        raise RuntimeError(f"Ingest API 请求失败: {exc}") from exc
-
-    if payload.get("code", 0) != 0:
-        raise RuntimeError(f"Ingest API 返回错误: code={payload.get('code')} message={payload.get('message')}")
-    return payload
+    """向 Ingest API 提交五层树（统一走 src/services/ingest_client.py 的校验逻辑）"""
+    return post_course_tree(tree, api_url=api_url, api_key=api_key)
 
 
 def save_course_tree(tree: Dict[str, Any], output_path: str) -> str:
     """将五层树以 UTF-8 JSON 落盘"""
-    abs_path = os.path.abspath(output_path)
-    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-    with open(abs_path, "w", encoding="utf-8") as handle:
-        json.dump(tree, handle, ensure_ascii=False, indent=2)
-    logger.info("离线课程树 JSON 已保存: %s", abs_path)
-    return abs_path
+    return save_tree_offline(tree, output_path)
 
 
 def validate_args(args: argparse.Namespace) -> Optional[str]:
     """校验参数组合，返回错误说明或 None"""
     if args.upload_assets and (args.source != "nce" or args.target != "api"):
         return "--upload-assets 仅支持 --source nce 且 --target api"
-    if args.target == "api" and not args.api_key and args.source not in ("ecdict", "ecdict-db"):
+    if args.target == "api" and not args.api_key and args.source != "ecdict-db":
         return "--target api 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
     if args.upload_assets and not args.api_key:
         return "--upload-assets 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
+
+    # ecdict-db 只重建本地 SQLite 查词库，不产出课程树，任何输出类参数都无意义
+    if args.source == "ecdict-db":
+        if args.target != "json":
+            return "--source ecdict-db 只重建本地查词库，不支持 --target api"
+        if args.output:
+            return "--source ecdict-db 固定写入 db/ 目录，不支持 --output"
+        if args.max_words is not None:
+            return "--source ecdict-db 构建全量查词库，不支持 --max-words"
+
+    # ecdict 一次产出 6 门课程，--output 只能作为输出目录
+    if args.source == "ecdict" and args.output and args.output.lower().endswith(".json"):
+        return "--source ecdict 一次生成 6 门课程，--output 需为输出目录（不能是单个 .json 文件路径）"
+
     for name, value in (
         ("--max-words", args.max_words),
         ("--max-units", args.max_units),
@@ -200,9 +202,18 @@ def main(argv: Any = None) -> int:
         if args.source == "ecdict-db":
             dictionary_db_builder.build_standalone_dictionaries()
             return 0
+
         if args.source == "ecdict":
-            files = ecdict_ingest_service.generate_progressive_courses()
-            logger.info("牛津与柯林斯渐进式课程已全部生成: %s", files)
+            # 一次构建 6 门课程树，再按 --target 决定落盘还是逐门提交
+            trees = ecdict_ingest_service.build_progressive_course_trees(max_words=args.max_words)
+            if args.target == "api":
+                for tree in trees:
+                    submit_course_tree(tree, args.api_url, args.api_key)
+                logger.info("牛津与柯林斯渐进式课程已全部提交: %s", [t["externalId"] for t in trees])
+            else:
+                output_dir = args.output or EXAMPLES_DIR
+                files = ecdict_ingest_service.save_progressive_courses(trees, output_dir=output_dir)
+                logger.info("牛津与柯林斯渐进式课程已全部生成: %s", files)
             return 0
 
         tree = build_course_tree(args.source, args, api_key=args.api_key if args.target == "api" else "")

@@ -21,7 +21,7 @@
 ---
 
 ### 1.2 `sources/ECDICT` (`skywind3000/ECDICT`) —— 权威大词典与专有阶梯课
-- **存储形式**：CSV 文件 (`ecdict.csv`，77 万词条)。
+- **存储形式**：CSV 文件 (`ecdict.csv`，77 万词条)。解析器显式指定该文件名（目录下同时存在 `ecdict.mini.csv` 样例文件，早期「取目录首个 CSV」的实现会因文件系统顺序随机选错源）。
 - **字段特征**：
   - `word`：单词正文
   - `phonetic`：音标

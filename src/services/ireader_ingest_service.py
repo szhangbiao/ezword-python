@@ -15,6 +15,7 @@ from typing import Dict, Any, Optional
 
 from src.config import SOURCES_DIR, EXAMPLES_DIR, INGEST_API_URL, INGEST_API_KEY
 from src.parsers.ireader_parser import parse_ireader_book
+from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -223,20 +224,10 @@ def ingest_ireader_course(
         logging.info(f"课程树 JSON 离线保存成功: {out_file}")
         return {"success": True, "offline_file": out_file}
 
-    try:
-        import requests
-    except ImportError as exc:
-        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
-
     logging.info(f"正在向 Ingest API 幂等提交课程 [{course_title}]: {api_url} ...")
-    headers = {
-        "Content-Type": "application/json",
-        "X-API-Key": api_key
-    }
-
-    resp = requests.post(api_url, json=course_tree, headers=headers, timeout=60)
-    logging.info(f"Ingest API 响应 Status: {resp.status_code}, Body: {resp.text}")
-    return resp.json()
+    payload = post_course_tree(course_tree, api_url=api_url, api_key=api_key)
+    logging.info("Ingest API 响应: %s", payload)
+    return payload
 
 if __name__ == "__main__":
     out_path = generate_yilin3a_example_json()

@@ -60,10 +60,11 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
    - `src/` 包结构：`config.py`、`parsers/`（按源解析）、`transformers/ezword_builder.py`（五层树构建）、`services/`（按源服务及 SQLite 构建）。
    - 统一命令行入口为根目录 `main.py`，支持 `--source dict | nce | xingrong | ecdict | ecdict-db`：
      - `python main.py --source dict --target json --max-words 40`
-     - `python main.py --source ecdict-db`（先构建 `db/ecdict_master.db` 与 `db/ecdict_core.db`）
-     - `python main.py --source ecdict`（查 `db/ecdict_master.db` 生成牛津/柯林斯阶梯课，依赖上一步产物）
+     - `python main.py --source ecdict-db`（先构建 `db/ecdict_master.db` 与 `db/ecdict_core.db`；只写 `db/`，不接受 `--target api` / `--output` / `--max-words`）
+     - `python main.py --source ecdict`（查 `db/ecdict_master.db` 生成牛津/柯林斯阶梯课，依赖上一步产物；`--target api` 会逐门提交 6 门课程，`--output` 为输出目录，`--max-words` 为牛津/柯林斯各维度的采样上限）
      - `python main.py --source nce --nce-code 85/NCE1 --target api --upload-assets`
    - 统一样例生成入口为 `scripts/generate_all_examples.py`。
+   - 所有 Ingest 提交统一走 `src/services/ingest_client.py`（按需导入 `requests`、校验 HTTP 状态与业务 `code`）；查词库构建先写 `.building` 临时库、成功后原子替换，失败保留原产物并以非 0 退出码结束。
 2. **特殊语料规则**：
    - **译林小学英语 (`3A`~`6B`)**：Unit 分 Cartoon/Story/Word 三部分；**Word 置顶为 Lesson 1**；标题为 `Unit X Title【Word/Cartoon/Story】`；前缀 `yl_`。
    - **新概念英语 (NCE)**：美音标题 `新概念英语第X册美音` (`nceX`)；`85/` 英音标题 `新概念英语第X册英音` (`nce85_X`)。

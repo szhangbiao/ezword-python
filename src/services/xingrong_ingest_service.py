@@ -13,6 +13,7 @@ import logging
 from typing import Dict, Any, List
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY, MAX_ITEMS_PER_LESSON
+from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -119,20 +120,16 @@ def ingest_xingrong_course(
         logging.warning("未配置 INGEST_API_KEY，跳过在线提交。")
         return {"success": False, "message": "No API Key"}
 
-    try:
-        import requests
-    except ImportError as exc:
-        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
-
     logging.info(f"正在向 Ingest API 提交星荣口语表达课: {api_url} ...")
-    headers = {
-        "Content-Type": "application/json",
-        "X-API-Key": api_key
-    }
-
-    resp = requests.post(api_url, json=course_tree, headers=headers, timeout=60)
-    logging.info(f"Ingest API 响应 Status: {resp.status_code}, Body: {resp.text}")
-    return resp.json()
+    payload = post_course_tree(course_tree, api_url=api_url, api_key=api_key)
+    logging.info("Ingest API 响应: %s", payload)
+    return payload
 
 if __name__ == "__main__":
-    ingest_xingrong_course()
+    # 直接运行本模块只做离线构建，避免误向 Ingest API 发 POST（现在 .env 里通常配有 Key）
+    tree = build_xingrong_course_tree()
+    print(
+        f"[Success] 星荣口语表达课离线构建完成: externalId={tree['externalId']} "
+        f"章节={len(tree['chapters'])} "
+        f"练习句={sum(len(l['lines']) for c in tree['chapters'] for l in c['lessons'])}"
+    )

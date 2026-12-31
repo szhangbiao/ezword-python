@@ -14,6 +14,7 @@ from typing import Dict, Any, List, Optional
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY
 from src.parsers.dict_parser import parse_dict_zip_file
+from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -64,7 +65,11 @@ def build_dict_wordbook_tree(
     max_words: int = 40,
     words_per_lesson: int = 20
 ) -> Dict[str, Any]:
-    """根据指定 ZIP 文件名或 book_id，构建单本词书的标准 5 层树 JSON 字典"""
+    """根据指定 ZIP 文件名或 book_id，构建单本词书的标准 5 层树 JSON 字典
+
+    显式指定 book_zip_name / book_id 却找不到时抛出 ValueError（不再静默回退到目录第 1 本），
+    ZIP 文件缺失抛 FileNotFoundError，解析结果为空抛 ValueError。
+    """
     cat_list = get_dict_book_catalog()
     target_meta = None
 
@@ -80,18 +85,29 @@ def build_dict_wordbook_tree(
                 break
 
     if not target_meta:
-        # 默认回退到第 1 本或 CET4 词书
-        target_meta = cat_list[0] if cat_list else {
-            "title": course_title or "新东方四级核心词汇",
-            "external_id": course_ext_id or "cet4_core",
-            "zip_path": os.path.join(BOOK_DIR, book_zip_name or "1521164643060_CET4_3.zip")
-        }
+        if book_id or book_zip_name:
+            wanted = f"book_id={book_id}" if book_id else f"book_zip_name={book_zip_name}"
+            if not cat_list:
+                raise FileNotFoundError(f"词书目录为空或缺失: {BOOK_LISTS_FILE}，无法定位 {wanted}")
+            sample = ", ".join(item["zip_name"] for item in cat_list[:5])
+            raise ValueError(
+                f"在词书目录中未找到 {wanted}；目录共 {len(cat_list)} 本，ZIP 文件名形如: {sample} ..."
+            )
+        # 未显式指定时才回退到目录第 1 本
+        if not cat_list:
+            raise FileNotFoundError(f"词书目录为空或缺失: {BOOK_LISTS_FILE}")
+        target_meta = cat_list[0]
 
     final_title = course_title or target_meta["title"]
     final_ext_id = course_ext_id or target_meta["external_id"]
     zip_path = target_meta["zip_path"]
 
+    if not os.path.exists(zip_path):
+        raise FileNotFoundError(f"词书 ZIP 文件不存在: {zip_path}")
+
     raw_words = parse_dict_zip_file(zip_path, max_words=max_words)
+    if not raw_words:
+        raise ValueError(f"词书 ZIP 解析结果为空（无可用词条）: {zip_path}")
 
     chapters = []
     total_words = len(raw_words)
@@ -182,19 +198,9 @@ def ingest_dict_course(
         return {"success": False, "message": "No API Key"}
 
     logging.info(f"正在向 Ingest API 提交词书课程 [{course_tree['title']}]: {api_url} ...")
-    headers = {
-        "Content-Type": "application/json",
-        "X-API-Key": api_key
-    }
-
-    try:
-        import requests
-    except ImportError as exc:
-        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
-
-    resp = requests.post(api_url, json=course_tree, headers=headers, timeout=60)
-    logging.info(f"Ingest API 响应 Status: {resp.status_code}, Body: {resp.text}")
-    return resp.json()
+    payload = post_course_tree(course_tree, api_url=api_url, api_key=api_key)
+    logging.info("Ingest API 响应: %s", payload)
+    return payload
 
 def ingest_all_dict_wordbooks(
     max_words_per_book: int = 40,

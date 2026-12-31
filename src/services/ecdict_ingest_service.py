@@ -11,7 +11,7 @@ import sqlite3
 import os
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 from src.config import ECDICT_MASTER_DB_PATH, EXAMPLES_DIR
 from src.transformers.ezword_builder import (
@@ -117,10 +117,18 @@ def build_subdivided_course(
 
     return course_pack
 
-def generate_progressive_courses() -> List[str]:
-    """基于 ECDICT 数据生成 Oxford 与 Collins 基础、进阶、高阶三级系列专有课程 JSON"""
-    os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    generated_files = []
+def build_progressive_course_trees(max_words: Optional[int] = None) -> List[Dict[str, Any]]:
+    """基于 ECDICT 查词库构建 Oxford 与 Collins 基础、进阶、高阶三级系列课程树
+
+    max_words 为每个维度（牛津 / 柯林斯）的词条采样上限，None 表示全量。
+    """
+    trees: List[Dict[str, Any]] = []
+
+    limit_clause = ""
+    params: tuple = ()
+    if max_words is not None:
+        limit_clause = " LIMIT ?"
+        params = (max_words,)
 
     # 1. 查询全部牛津核心词 (Oxford 3000)
     oxford_words = query_words_by_sql("""
@@ -128,7 +136,7 @@ def generate_progressive_courses() -> List[str]:
         FROM dictionary
         WHERE oxford = '1'
         ORDER BY CAST(frq AS INTEGER) DESC
-    """)
+    """ + limit_clause, params)
     if oxford_words:
         third = len(oxford_words) // 3
         oxford_tiers = [
@@ -138,12 +146,7 @@ def generate_progressive_courses() -> List[str]:
         ]
         for ext_id, title, intro, words in oxford_tiers:
             if words:
-                tree = build_subdivided_course(ext_id, title, intro, words)
-                out_path = os.path.join(EXAMPLES_DIR, f"{ext_id}.json")
-                with open(out_path, 'w', encoding='utf-8') as f:
-                    json.dump(tree, f, ensure_ascii=False, indent=2)
-                generated_files.append(out_path)
-                logging.info(f"牛津阶梯课生成成功: {out_path} (共 {len(words)} 词)")
+                trees.append(build_subdivided_course(ext_id, title, intro, words))
 
     # 2. 查询全部柯林斯高频词 (Collins >= 3 星)
     collins_words = query_words_by_sql("""
@@ -151,7 +154,7 @@ def generate_progressive_courses() -> List[str]:
         FROM dictionary
         WHERE collins >= '3'
         ORDER BY CAST(collins AS INTEGER) DESC, CAST(frq AS INTEGER) DESC
-    """)
+    """ + limit_clause, params)
     if collins_words:
         third = len(collins_words) // 3
         collins_tiers = [
@@ -161,14 +164,38 @@ def generate_progressive_courses() -> List[str]:
         ]
         for ext_id, title, intro, words in collins_tiers:
             if words:
-                tree = build_subdivided_course(ext_id, title, intro, words)
-                out_path = os.path.join(EXAMPLES_DIR, f"{ext_id}.json")
-                with open(out_path, 'w', encoding='utf-8') as f:
-                    json.dump(tree, f, ensure_ascii=False, indent=2)
-                generated_files.append(out_path)
-                logging.info(f"柯林斯阶梯课生成成功: {out_path} (共 {len(words)} 词)")
+                trees.append(build_subdivided_course(ext_id, title, intro, words))
 
+    if not trees:
+        raise RuntimeError(
+            "未从 ECDICT 查词库查询到任何牛津/柯林斯词条，无法生成课程；"
+            f"请确认 {ECDICT_MASTER_DB_PATH} 内容完整（可重新执行: python main.py --source ecdict-db）"
+        )
+
+    return trees
+
+
+def save_progressive_courses(trees: List[Dict[str, Any]], output_dir: str = EXAMPLES_DIR) -> List[str]:
+    """将课程树逐个写入 output_dir/{externalId}.json，返回文件路径列表"""
+    os.makedirs(output_dir, exist_ok=True)
+    generated_files = []
+    for tree in trees:
+        out_path = os.path.join(output_dir, f"{tree['externalId']}.json")
+        with open(out_path, 'w', encoding='utf-8') as f:
+            json.dump(tree, f, ensure_ascii=False, indent=2)
+        generated_files.append(out_path)
+        word_count = sum(len(l["words"]) for c in tree["chapters"] for l in c["lessons"])
+        logging.info(f"课程生成成功: {out_path} (共 {word_count} 词)")
     return generated_files
+
+
+def generate_progressive_courses(
+    max_words: Optional[int] = None,
+    output_dir: str = EXAMPLES_DIR
+) -> List[str]:
+    """构建并落盘牛津与柯林斯三级阶梯课程 JSON，返回生成的文件路径列表"""
+    trees = build_progressive_course_trees(max_words=max_words)
+    return save_progressive_courses(trees, output_dir=output_dir)
 
 if __name__ == "__main__":
     generate_progressive_courses()

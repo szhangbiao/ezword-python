@@ -31,7 +31,7 @@
 - **架构落地细节**：
   - **解耦设计（基础词典 vs 课程包）**：
     - **基础查词底座**：不走 5 层树课程模型，而是直接由 `src/services/dictionary_db_builder.py` 离线构建为纯净的 SQLite 数据库：`db/ecdict_master.db`（77万全量词典）与 `db/ecdict_core.db`（8,669 词精简版），用于手动上传至 CloudBase CDN / 客户端本地离线检索。
-    - **专有课程包**：基于 Oxford 和 Collins 维度划分，按**每课 20 词、每单元 100 词**切分为 6 门渐进式课程包（基础篇、进阶篇、高阶篇），去除 `[Collins X星]` 等多余描述，保持 `meaning` 纯净。数据源为**上一步产出的 `db/ecdict_master.db`（`dictionary` 表）**，因此需先执行 `python main.py --source ecdict-db`；该库缺失时直接报错退出，不再静默产出空课程。
+    - **专有课程包**：基于 Oxford 和 Collins 维度划分，按**每课 20 词、每单元 100 词**切分为 6 门渐进式课程包（基础篇、进阶篇、高阶篇），去除 `[Collins X星]` 等多余描述，保持 `meaning` 纯净。数据源为**上一步产出的 `db/ecdict_master.db`（`dictionary` 表）**，因此需先执行 `python main.py --source ecdict-db`；该库缺失时直接报错退出，不再静默产出空课程。`--source ecdict` 支持 `--target api`（逐门提交 6 门课程）、`--output`（输出目录）与 `--max-words`（牛津/柯林斯各维度采样上限）。
   - **iReader 特殊资源转换处理**：
     - **美音 vs 英音**：默认 `NCE1`~`4` 标题为`新概念英语第X册美音`（`externalId: nceX`）；`85/` 目录为`新概念英语第X册英音`（`externalId: nce85_X`）。
     - **译林版课本 (`3A`~`6B`)**：每个 Unit 包含 Word Lists、Cartoon Time、Story Time 三部分。**单词表（Word Lists）强制排在 Lesson 1**；课次标题由 LRC 头部大标题格式化为 `Unit X Title【Word】`、`Unit X Title【Cartoon】`、`Unit X Title【Story】`；`externalId` 统一以 `yl_` 为前缀（如 `yl_3a`）。
