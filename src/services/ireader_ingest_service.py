@@ -14,7 +14,7 @@ import logging
 from typing import Dict, Any, Optional
 
 from src.config import EXAMPLES_DIR, EXPORT_DIR, INGEST_API_URL, INGEST_API_KEY
-from src.parsers.ireader_parser import parse_ireader_book
+from src.parsers.ireader_parser import parse_ireader_book, resolve_ireader_cover_path
 from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
     build_course_pack,
@@ -26,14 +26,26 @@ from src.transformers.ezword_builder import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 def upload_asset_file(file_path: str, kind: str, api_base_url: str, api_key: str) -> Optional[str]:
-    """上传文件 (MP3 音频或 LRC 字幕) 到 /api/v1/ingest/assets/upload 获取 assetId"""
+    """上传文件 (音频/LRC/图片等) 到 /api/v1/ingest/assets/upload 获取 assetId"""
     if not os.path.exists(file_path):
         logging.warning(f"素材文件不存在，无法上传: {file_path}")
         return None
 
     upload_url = f"{api_base_url.rstrip('/')}/api/v1/ingest/assets/upload?kind={kind}"
     headers = {"X-API-Key": api_key}
-    mime_type = "audio/mpeg" if file_path.endswith(".mp3") else "application/octet-stream"
+    lower = file_path.lower()
+    if lower.endswith(".mp3"):
+        mime_type = "audio/mpeg"
+    elif lower.endswith((".jpg", ".jpeg")):
+        mime_type = "image/jpeg"
+    elif lower.endswith(".png"):
+        mime_type = "image/png"
+    elif lower.endswith(".webp"):
+        mime_type = "image/webp"
+    elif lower.endswith(".gif"):
+        mime_type = "image/gif"
+    else:
+        mime_type = "application/octet-stream"
 
     try:
         import requests
@@ -76,6 +88,16 @@ def build_ireader_course_tree(
         units_data = units_data[:max_units]
 
     logging.info(f"开始构造 iReader 课程树 [{resource_subpath}]，包含 {len(units_data)} 个单元...")
+
+    cover_asset_id = None
+    if upload_assets and api_key:
+        # 资源目录自带课程封面（译林/英音 cover.*，美音 NCE*.jpg），随素材一起上传
+        cover_path = resolve_ireader_cover_path(resource_subpath)
+        if cover_path:
+            cover_asset_id = upload_asset_file(cover_path, "image", api_base_url, api_key)
+        else:
+            logging.warning(f"资源目录未找到课程封面，跳过 coverAssetId: {resource_subpath}")
+
     chapters = []
 
     for ch_idx, chapter_data in enumerate(units_data):
@@ -135,7 +157,8 @@ def build_ireader_course_tree(
         intro=f"{course_title} - 包含原声 MP3 音频与毫秒级 LRC 时间轴字幕",
         level="A1" if "3A" in resource_subpath or "NCE1" in resource_subpath else "B1",
         visibility="public",
-        chapters=chapters
+        chapters=chapters,
+        cover_asset_id=cover_asset_id
     )
 
     return course_pack

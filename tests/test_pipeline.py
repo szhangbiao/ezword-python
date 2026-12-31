@@ -97,6 +97,17 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(pack["categoryId"], "cat_1")
         self.assertEqual(pack["chapters"], [])
 
+    def test_build_course_pack_cover_asset_id(self):
+        pack = ezword_builder.build_course_pack("pack_2", "测试课程", cover_asset_id="asset_9")
+        self.assertEqual(pack["coverAssetId"], "asset_9")
+        # 未提供时不产生空 key
+        pack2 = ezword_builder.build_course_pack("pack_3", "测试课程")
+        self.assertNotIn("coverAssetId", pack2)
+
+    def test_download_cover_image_rejects_empty_url(self):
+        with self.assertRaises(ValueError):
+            dict_ingest_service.download_cover_image("")
+
 
 class ConfigTests(unittest.TestCase):
     def test_read_env_file_syntax(self):
@@ -130,6 +141,18 @@ class ConfigTests(unittest.TestCase):
 
 
 class ParserTests(unittest.TestCase):
+    def test_resolve_ireader_cover_paths(self):
+        # 译林/英音为 cover.*，美音为 {目录名}.jpg；本地资源齐全时 14/14 命中
+        for sub, expect_suffix in [
+            ("3A", "cover.png"), ("4B", "cover.jpeg"), ("85/NCE1", "cover.jpg"), ("NCE1", "NCE1.jpg"),
+        ]:
+            path = ireader_parser.resolve_ireader_cover_path(sub)
+            if not os.path.exists(os.path.join("sources", "iReader", "resources", sub)):
+                self.skipTest("本地缺少 iReader 资源")
+            self.assertIsNotNone(path, f"{sub} 应能定位到封面")
+            self.assertTrue(path.replace("\\", "/").endswith(expect_suffix), f"{sub} -> {path}")
+        self.assertIsNone(ireader_parser.resolve_ireader_cover_path("不存在的资源"))
+
     def test_lrc_timestamp_to_ms(self):
         self.assertEqual(ireader_parser.parse_lrc_timestamp_to_ms("00:18.26"), 18260)
         self.assertEqual(ireader_parser.parse_lrc_timestamp_to_ms("01:02.05"), 62050)
@@ -290,6 +313,19 @@ class DictServiceTests(unittest.TestCase):
         from src.parsers.dict_parser import parse_dict_zip_file
         raw = parse_dict_zip_file(cet4["zip_path"], max_words=10)
         self.assertEqual(len(s_lines), sum(len(i["sentences"]) for i in raw))
+
+    def test_tree_accepts_cover_asset_id(self):
+        # cover_asset_id 透传到课程包顶层 coverAssetId（仅在线上传路径产生，离线构建不携带）
+        catalog = dict_ingest_service.get_dict_book_catalog()
+        if not catalog:
+            self.skipTest("本地缺少 sources/dict 词书数据")
+        cet4 = next((c for c in catalog if "CET4_3" in c["zip_name"]), None)
+        if not cet4:
+            self.skipTest("本地缺少 CET4_3 词书 ZIP")
+        tree = dict_ingest_service.build_dict_wordbook_tree(
+            book_zip_name=cet4["zip_name"], max_words=5, cover_asset_id="asset_test"
+        )
+        self.assertEqual(tree["coverAssetId"], "asset_test")
 
     def test_catalog_external_id_rule(self):
         catalog = dict_ingest_service.get_dict_book_catalog()

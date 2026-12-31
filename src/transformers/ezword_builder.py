@@ -148,9 +148,14 @@ def build_course_pack(
     category_id: Optional[str] = None,
     tags_json: Any = None,
     visibility: str = "public",
-    chapters: Any = None
+    chapters: Any = None,
+    cover_asset_id: Optional[str] = None
 ) -> Dict[str, Any]:
-    """构建整棵五层树课程包逻辑"""
+    """构建整棵五层树课程包逻辑
+
+    cover_asset_id: 封面素材 ID（staging_assets.id），对应 JSON key `coverAssetId`；
+    由调用方先通过 ingest 素材上传接口上传图片获得，发布时服务端自动转云并回填 coverFileId。
+    """
     pack = {
         "externalId": external_id,
         "title": title,
@@ -164,4 +169,6 @@ def build_course_pack(
         pack["categoryId"] = category_id
     if tags_json:
         pack["tagsJson"] = tags_json
+    if cover_asset_id:
+        pack["coverAssetId"] = cover_asset_id
     return pack

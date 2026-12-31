@@ -17,6 +17,7 @@ ezword-python 统一命令行入口 (CLI Orchestrator)
     #   INGEST_API_URL=http://localhost:3000/api/v1/ingest/courses/upsert
     #   INGEST_API_KEY=<你的明文 Key>
     python main.py --source dict --target api --max-words 40
+    python main.py --source dict --target api --upload-assets --max-words 40  # 连封面一起上传
     python main.py --source nce --target api --upload-assets --max-units 5
 """
 
@@ -75,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--upload-assets",
         action="store_true",
-        help="上传 MP3/LRC 素材并挂载 assetId（仅 --source nce 且 --target api）",
+        help="上传素材并挂载 assetId（nce: MP3/LRC 音频字幕；dict: 词书封面图；均需 --target api）",
     )
     parser.add_argument(
         "--max-words",
@@ -138,9 +139,24 @@ def get_ireader_meta(resource_code: str) -> tuple:
 def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") -> Dict[str, Any]:
     """按数据源分派到对应构建函数，生成统一五层树字典"""
     if source == "dict":
+        cover_asset_id = None
+        if args.upload_assets and api_key:
+            # 上传词书官方封面为素材，随课程树携带 coverAssetId 提交
+            wanted = args.book_zip or DEFAULT_BOOK_ZIP
+            meta = next(
+                (c for c in dict_ingest_service.get_dict_book_catalog()
+                 if c["zip_name"] == wanted),
+                None,
+            )
+            cover_asset_id = dict_ingest_service.prepare_cover_asset(
+                (meta or {}).get("cover", ""),
+                args.api_url.rsplit("/api/", 1)[0] if "/api/" in args.api_url else "http://localhost:3000",
+                api_key,
+            )
         return dict_ingest_service.build_dict_wordbook_tree(
             book_zip_name=args.book_zip or DEFAULT_BOOK_ZIP,
             max_words=args.max_words if args.max_words is not None else 40,
+            cover_asset_id=cover_asset_id,
         )
     if source == "nce":
         api_base_url = args.api_url.rsplit("/api/", 1)[0] if "/api/" in args.api_url else "http://localhost:3000"
@@ -174,8 +190,10 @@ def save_course_tree(tree: Dict[str, Any], output_path: str) -> str:
 
 def validate_args(args: argparse.Namespace) -> Optional[str]:
     """校验参数组合，返回错误说明或 None"""
-    if args.upload_assets and (args.source != "nce" or args.target != "api"):
-        return "--upload-assets 仅支持 --source nce 且 --target api"
+    if args.upload_assets and not (
+        (args.source in ("nce", "dict") and args.target == "api")
+    ):
+        return "--upload-assets 仅支持 --source nce/dict 且 --target api"
     if args.target == "api" and not args.api_key and args.source != "ecdict-db":
         return "--target api 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
     if args.upload_assets and not args.api_key:
@@ -263,6 +281,14 @@ def main(argv: Any = None) -> int:
                 tree = item["tree"]
                 try:
                     if args.target == "api":
+                        if args.upload_assets and args.api_key:
+                            cover_asset_id = dict_ingest_service.prepare_cover_asset(
+                                meta.get("cover", ""),
+                                args.api_url.rsplit("/api/", 1)[0] if "/api/" in args.api_url else "http://localhost:3000",
+                                args.api_key,
+                            )
+                            if cover_asset_id:
+                                tree["coverAssetId"] = cover_asset_id
                         submit_course_tree(tree, args.api_url, args.api_key)
                     else:
                         save_course_tree(tree, os.path.join(output_dir, f"{tree['externalId']}.json"))

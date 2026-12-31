@@ -71,7 +71,9 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
      - `python main.py --source dict --all-books [--max-books N]`（批量处理目录中的全部 81 本词书，与 `--book-zip` 互斥；单本失败不中断，最后汇总并以退出码反映）
      - `python main.py --source ecdict-db`（先构建 `db/ecdict_master.db` 与 `db/ecdict_core.db`；只写 `db/`，不接受 `--target api` / `--output` / `--max-words`）
      - `python main.py --source ecdict`（查 `db/ecdict_master.db` 生成牛津/柯林斯阶梯课，依赖上一步产物；`--target api` 会逐门提交 6 门课程，`--output` 为输出目录，`--max-words` 为牛津/柯林斯各维度的采样上限）
-     - `python main.py --source nce --nce-code 85/NCE1 --target api --upload-assets`
+     - `python main.py --source nce --nce-code 85/NCE1 --target api --upload-assets`（`--upload-assets` 同时上传课次 MP3/LRC 与课程封面：译林/英音 `cover.{png,jpeg,jpg}`、美音 `{目录名}.jpg`）
+     - `python main.py --source dict --target api --upload-assets --max-words 40`（先上传词书官方封面为 `image` 素材拿 `coverAssetId`，随课程树提交；`--all-books` 批量提交同样逐本处理。封面下载/上传失败只告警跳过，不阻断课程提交）
+   - 课程包 `coverAssetId`：ingest 课程包 DTO 已暴露（指向 `staging_assets`），发布时服务端自动上传云端并回填 `coverFileId`；离线 JSON 不携带该字段。
    - 统一样例生成入口为 `scripts/generate_all_examples.py`。
    - 所有 Ingest 提交统一走 `src/services/ingest_client.py`（按需导入 `requests`、校验 HTTP 状态与业务 `code`）；查词库构建先写 `.building` 临时库、成功后原子替换，失败保留原产物并以非 0 退出码结束。
 2. **特殊语料规则**：

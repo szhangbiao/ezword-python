@@ -82,7 +82,7 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | `title` | `title` | String | **必** | — | 课程包标题，`MinLength(1)` |
 | `type` | `type` | 枚举 | — | `general` | 见 §5 |
 | `intro` | `intro` | String | — | null | 简介 |
-| `coverFileId` | `cover_file_id` | String | — | null | 云端封面 fileID；**导入阶段通常不传**，本地素材走 `coverAssetId` |
+| `coverFileId` | `cover_file_id` | String | — | null | 云端封面 fileID；**导入阶段通常不传**，本地素材走 `coverAssetId`（ingest 已支持，见 §4.1 生成列说明） |
 | `level` | `level` | String | — | null | CEFR 难度（A1~C2 等），自由文本 |
 | `categoryId` | `category_id` | String | — | null | **必须已存在于 `course_categories`**，否则 400 |
 | `tagsJson` | `tags_json` | Object | — | null | 见 §6 的口径差异警告 |
@@ -92,7 +92,7 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | — | `status` | 枚举 | 生成 | `draft` | 导入后固定草稿，不自动发布 |
 | — | `version` | Int | 生成 | `0` | 发布时递增 |
 | — | `source` | String | 生成 | Key 的 source | 幂等命名空间 |
-| — | `cover_asset_id` | String | 生成 | null | ingest 未暴露，后台上传封面后写入 |
+| — | `cover_asset_id` | String | 生成 | null | **已暴露**：ingest 课程包 DTO 支持 `coverAssetId`（指向 `staging_assets`，先经 `/api/v1/ingest/assets/upload?kind=image` 上传图片获得）；发布时服务端自动上传云端并回填 `cover_file_id` |
 | — | `assigned_phones_json` | Json | 生成 | null | `assigned` 定向名单，ingest 未暴露 |
 | — | `owner_uid` / `owner_name` / `owner_avatar` | String | 生成 | null | 作者归属，ingest 未暴露 |
 | — | `created_at` / `updated_at` / `deleted_at` | DateTime | 生成 | — | 时间戳 |
@@ -311,8 +311,10 @@ curl -s -X POST http://localhost:3000/api/v1/ingest/words/batch \
    - **课次级音频与 LRC**：课次的 `lessons[i].audioAssetId` 与 `lessons[i].lrcAssetId`
    - **单词/短语发音**：词条的 `words[i].audioAssetId`
    - **单句发音**：练习句的 `lines[i].audioAssetId`
+   - **课程包封面**：课程包顶层 `coverAssetId`（ingest 已暴露，图片用 `?kind=image` 上传；发布时服务端自动上传云端并回填课程包 `cover_file_id`）
 3. 对于课次长音频，练习句中可通过 `startTime` / `endTime`（秒，浮点数）记录 LRC 歌词字幕时间戳，实现单句精听与歌词同步跟读。
 4. 发布时 `publishAssets()` 自动将本地暂存素材转存云端（CloudBase）并回写 `staging_assets.cloud_file_id`，`ChapterPackerService` 再将其序列化写入 `.bin` 的 `audioFileId` 与 `lrcFileId` 中。
+5. **现成数据源的封面来源**：dict 词书为目录元数据 `cover` URL（81 本全有，`--upload-assets` 自动下载上传）；iReader 资源目录自带封面文件——译林（3A~6B）与英音（`85/NCE*`）为 `cover.{png,jpeg,jpg}`，美音（`NCE1~4`）为 `{目录名}.jpg`（如 `NCE1/NCE1.jpg`），`--upload-assets` 随音频一起上传。
 
 ---
 

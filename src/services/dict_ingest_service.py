@@ -9,6 +9,7 @@ ezword-python - dict (kajweb/dict) Wordbook Ingestion Service
 
 import os
 import logging
+import tempfile
 from typing import Dict, Any, List, Optional
 
 from src.config import INGEST_API_URL, INGEST_API_KEY
@@ -35,9 +36,79 @@ __all__ = [
     "get_dict_book_catalog",
     "build_dict_wordbook_tree",
     "build_all_dict_wordbook_trees",
+    "download_cover_image",
+    "prepare_cover_asset",
     "ingest_dict_course",
     "ingest_all_dict_wordbooks",
 ]
+
+
+def _derive_api_base(api_url: str) -> str:
+    """从 Ingest API URL 推导服务端根地址（素材上传接口在 /api/v1/ingest/assets/upload）"""
+    return api_url.rsplit("/api/", 1)[0] if "/api/" in api_url else api_url
+
+
+def download_cover_image(cover_url: str, timeout: int = 30) -> str:
+    """下载词书封面图片到临时文件，返回本地路径（按需导入 requests，保持离线零依赖）"""
+    if not cover_url:
+        raise ValueError("封面 URL 为空，无法下载")
+    try:
+        import requests
+    except ImportError as exc:
+        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
+
+    resp = requests.get(cover_url, timeout=timeout, stream=True)
+    resp.raise_for_status()
+
+    # 依据 URL / Content-Type 推断扩展名，供上传接口识别 MIME
+    suffix = ".jpg"
+    lower_url = cover_url.lower()
+    for ext in (".png", ".webp", ".gif", ".jpeg", ".jpg"):
+        if ext in lower_url:
+            suffix = ".jpg" if ext == ".jpeg" else ext
+            break
+    else:
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        if "png" in ctype:
+            suffix = ".png"
+        elif "webp" in ctype:
+            suffix = ".webp"
+        elif "gif" in ctype:
+            suffix = ".gif"
+
+    fd, local_path = tempfile.mkstemp(suffix=suffix, prefix="ezword_cover_")
+    with os.fdopen(fd, "wb") as f:
+        for chunk in resp.iter_content(chunk_size=64 * 1024):
+            if chunk:
+                f.write(chunk)
+    return local_path
+
+
+def prepare_cover_asset(
+    cover_url: str,
+    api_base_url: str,
+    api_key: str
+) -> Optional[str]:
+    """下载封面并上传至 ingest 素材接口，返回 assetId（任何失败仅告警返回 None，不中断提交流程）"""
+    if not cover_url or not api_key:
+        return None
+    local_path = None
+    try:
+        from src.services.ireader_ingest_service import upload_asset_file
+        local_path = download_cover_image(cover_url)
+        asset_id = upload_asset_file(local_path, "image", api_base_url, api_key)
+        if asset_id:
+            logging.info(f"封面上传成功 -> coverAssetId: {asset_id}")
+        return asset_id
+    except Exception as exc:
+        logging.warning(f"封面处理失败（跳过封面，不影响课程提交）[{cover_url}]: {exc}")
+        return None
+    finally:
+        if local_path and os.path.exists(local_path):
+            try:
+                os.remove(local_path)
+            except OSError:
+                pass
 
 def build_dict_wordbook_tree(
     book_zip_name: Optional[str] = None,
@@ -45,7 +116,8 @@ def build_dict_wordbook_tree(
     course_title: Optional[str] = None,
     course_ext_id: Optional[str] = None,
     max_words: int = 40,
-    words_per_lesson: int = 20
+    words_per_lesson: int = 20,
+    cover_asset_id: Optional[str] = None
 ) -> Dict[str, Any]:
     """根据指定 ZIP 文件名或 book_id，构建单本词书的标准 5 层树 JSON 字典
 
@@ -174,7 +246,8 @@ def build_dict_wordbook_tree(
         intro=f"{final_title} - 包含高频核心词汇与经典真题双语例句",
         level="B1",
         visibility="public",
-        chapters=chapters
+        chapters=chapters,
+        cover_asset_id=cover_asset_id
     )
 
     return course_pack
@@ -211,9 +284,13 @@ def ingest_dict_course(
     book_id: Optional[str] = None,
     max_words: int = 40,
     api_url: str = INGEST_API_URL,
-    api_key: str = INGEST_API_KEY
+    api_key: str = INGEST_API_KEY,
+    upload_cover: bool = False
 ) -> Dict[str, Any]:
-    """一键构建并提交指定的单本词书至 Ingest API 通道"""
+    """一键构建并提交指定的单本词书至 Ingest API 通道
+
+    upload_cover=True 时先把词书官方封面图上传为素材，再随课程树携带 coverAssetId 提交。
+    """
     course_tree = build_dict_wordbook_tree(
         book_zip_name=book_zip_name,
         book_id=book_id,
@@ -224,6 +301,19 @@ def ingest_dict_course(
         logging.warning("未配置 INGEST_API_KEY，跳过在线提交。")
         return {"success": False, "message": "No API Key"}
 
+    if upload_cover:
+        # 目录元数据里取封面 URL（构建树时未携带，需按 zip_name 回查）
+        cat = get_dict_book_catalog()
+        wanted = book_zip_name or ""
+        meta = next((c for c in cat if c["zip_name"] == wanted), None)
+        cover_asset_id = prepare_cover_asset(
+            (meta or {}).get("cover", ""),
+            _derive_api_base(api_url),
+            api_key
+        )
+        if cover_asset_id:
+            course_tree["coverAssetId"] = cover_asset_id
+
     logging.info(f"正在向 Ingest API 提交词书课程 [{course_tree['title']}]: {api_url} ...")
     payload = post_course_tree(course_tree, api_url=api_url, api_key=api_key)
     logging.info("Ingest API 响应: %s", payload)
@@ -233,9 +323,10 @@ def ingest_all_dict_wordbooks(
     max_words_per_book: int = 40,
     limit: Optional[int] = None,
     api_url: str = INGEST_API_URL,
-    api_key: str = INGEST_API_KEY
+    api_key: str = INGEST_API_KEY,
+    upload_cover: bool = False
 ) -> List[Dict[str, Any]]:
-    """批处理依次将所有 81 本词书构建并提交入库"""
+    """批处理依次将所有 81 本词书构建并提交入库（upload_cover=True 时逐本上传封面素材）"""
     cat_list = get_dict_book_catalog()
     if limit is not None:
         cat_list = cat_list[:limit]
@@ -248,7 +339,8 @@ def ingest_all_dict_wordbooks(
             book_zip_name=item['zip_name'],
             max_words=max_words_per_book,
             api_url=api_url,
-            api_key=api_key
+            api_key=api_key,
+            upload_cover=upload_cover
         )
         results.append({"book": item['title'], "result": res})
 

@@ -70,6 +70,7 @@ def get_dict_book_catalog() -> List[Dict[str, Any]]:
             "title": b.get('title', '未命名词书'),
             "external_id": f"dict_{clean_ext_id}",
             "word_num": b.get('wordNum', 0),
+            "cover": b.get('cover', ''),
             "zip_name": zip_name,
             "zip_path": os.path.join(BOOK_DIR, zip_name)
         })

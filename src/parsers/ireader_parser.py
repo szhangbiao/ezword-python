@@ -10,7 +10,7 @@ ezword-python - iReader Resources Parser
 import os
 import re
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 from src.config import SOURCES_DIR
 
@@ -131,6 +131,25 @@ def parse_lrc_file(lrc_path: str) -> Dict[str, Any]:
         "lesson_title": lesson_title,
         "lines": parsed_lines
     }
+
+def resolve_ireader_cover_path(resource_subpath: str = "NCE1") -> Optional[str]:
+    """定位 iReader 资源目录下的课程封面图，返回本地路径；不存在时返回 None
+
+    命名规则：译林（3A~6B）与英音（85/NCE*）为 `cover.{png,jpeg,jpg}`；
+    美音（NCE1~4）为 `{资源目录名}.jpg`（如 `NCE1/NCE1.jpg`）。
+    """
+    res_dir = os.path.join(SOURCES_DIR, "iReader", "resources", resource_subpath)
+    for name in ("cover.png", "cover.jpeg", "cover.jpg"):
+        path = os.path.join(res_dir, name)
+        if os.path.exists(path):
+            return path
+    base = os.path.basename(resource_subpath.rstrip("/\\"))
+    for name in (f"{base}.jpg", f"{base}.jpeg", f"{base}.png"):
+        path = os.path.join(res_dir, name)
+        if os.path.exists(path):
+            return path
+    return None
+
 
 def parse_ireader_book(resource_subpath: str = "NCE1") -> List[Dict[str, Any]]:
     """解析指定 iReader 资源目录下的 book.json 及所有关联的 .lrc 与 .mp3 文件"""
