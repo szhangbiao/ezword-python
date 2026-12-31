@@ -2,14 +2,16 @@
 # -*- coding: utf-8 -*-
 
 """
-ezword-python 统一命令行入口
+ezword-python 统一命令行入口 (CLI Orchestrator)
 
-离线生成五层树 JSON（默认，不依赖第三方库）：
+离线生成五层树 JSON：
     python main.py --source dict --target json
     python main.py --source nce --nce-code NCE1 --max-units 3
+    python main.py --source oxf-collins   # 生成牛津与柯林斯阶梯课程 JSON
+    python main.py --source ecdict-db     # 构建独立查词 SQLite 数据库 (ecdict_core.db & ecdict_master.db)
 
-通过官方 Ingest API 幂等入库（需要 requests 与有效凭证）：
-    export INGEST_API_KEY='<明文 Key>'
+通过官方 Ingest API 幂等入库：
+    export INGEST_API_KEY='ezword_dev_key_2026'
     python main.py --source dict --target api --max-words 40
     python main.py --source nce --target api --upload-assets --max-units 5
 """
@@ -18,30 +20,32 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 from typing import Any, Dict, List, Optional
 
 from src.config import EXPORT_DIR, INGEST_API_KEY, INGEST_API_URL
 from src.services import (
     dict_ingest_service,
-    ecdict_ingest_service,
-    nce_ingest_service,
+    ireader_ingest_service,
     xingrong_ingest_service,
+    ecdict_ingest_service,
+    dictionary_db_builder,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("ezword")
 
-SUPPORTED_SOURCES = ("dict", "ecdict", "nce", "xingrong")
+SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "oxf-collins", "ecdict-db")
 
 
 def build_parser() -> argparse.ArgumentParser:
     """构建命令行参数解析器"""
     parser = argparse.ArgumentParser(
         prog="main.py",
-        description="ezword-python 数据采集与 Ingest API 入库统一入口",
+        description="ezword-python 数据采集、离线数据库构建与 Ingest API 入库统一入口",
     )
-    parser.add_argument("--source", required=True, choices=SUPPORTED_SOURCES, help="数据源类型")
+    parser.add_argument("--source", required=True, choices=SUPPORTED_SOURCES, help="数据源或任务类型")
     parser.add_argument(
         "--target",
         choices=("json", "api"),
@@ -69,6 +73,38 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def get_ireader_meta(resource_code: str) -> tuple:
+    """根据 iReader 资源代码动态解析课程标题、externalId 与 courseType"""
+    code = resource_code.strip()
+    m_yilin = re.match(r"^(\d)([AB])$", code, re.IGNORECASE)
+    if m_yilin:
+        grade_num = m_yilin.group(1)
+        term_letter = m_yilin.group(2).upper()
+        num_to_cn = {"3": "三", "4": "四", "5": "五", "6": "六"}
+        term_to_cn = {"A": "上", "B": "下"}
+        g_cn = num_to_cn.get(grade_num, grade_num)
+        t_cn = term_to_cn.get(term_letter, term_letter)
+        return f"译林版小学英语{g_cn}年级{t_cn}册", f"yl_{grade_num.lower()}{term_letter.lower()}", "reading"
+
+    if code.startswith("85/"):
+        nce_part = code.split("/")[-1]
+        m_nce = re.search(r"\d+", nce_part)
+        book_num = m_nce.group(0) if m_nce else "1"
+        num_to_cn = {"1": "一", "2": "二", "3": "三", "4": "四"}
+        b_cn = num_to_cn.get(book_num, book_num)
+        c_type = "speaking" if book_num == "1" else "reading"
+        return f"新概念英语第{b_cn}册英音", f"nce85_{book_num}", c_type
+
+    if code.upper().startswith("NCE"):
+        m_nce = re.search(r"\d+", code)
+        book_num = m_nce.group(0) if m_nce else "1"
+        num_to_cn = {"1": "一", "2": "二", "3": "三", "4": "四"}
+        b_cn = num_to_cn.get(book_num, book_num)
+        c_type = "speaking" if book_num == "1" else "reading"
+        return f"新概念英语第{b_cn}册美音", f"nce{book_num}", c_type
+
+    return f"iReader 英语课程 {code}", code.lower(), "reading"
+
 def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") -> Dict[str, Any]:
     """按数据源分派到对应构建函数，生成统一五层树字典"""
     if source == "dict":
@@ -76,14 +112,14 @@ def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") 
             book_zip_name=args.book_zip,
             max_words=args.max_words if args.max_words is not None else 40,
         )
-    if source == "ecdict":
-        return ecdict_ingest_service.build_ecdict_course_tree(
-            max_words=args.max_words if args.max_words is not None else 50,
-        )
     if source == "nce":
         api_base_url = args.api_url.rsplit("/api/", 1)[0] if "/api/" in args.api_url else "http://localhost:3000"
-        return nce_ingest_service.build_nce_course_tree(
-            nce_code=args.nce_code,
+        c_title, c_ext_id, c_type = get_ireader_meta(args.nce_code)
+        return ireader_ingest_service.build_ireader_course_tree(
+            resource_subpath=args.nce_code,
+            course_title=c_title,
+            course_ext_id=c_ext_id,
+            course_type=c_type,
             max_units=args.max_units,
             upload_assets=args.upload_assets,
             api_base_url=api_base_url,
@@ -131,7 +167,7 @@ def validate_args(args: argparse.Namespace) -> Optional[str]:
     """校验参数组合，返回错误说明或 None"""
     if args.upload_assets and (args.source != "nce" or args.target != "api"):
         return "--upload-assets 仅支持 --source nce 且 --target api"
-    if args.target == "api" and not args.api_key:
+    if args.target == "api" and not args.api_key and args.source not in ("oxf-collins", "ecdict-db"):
         return "--target api 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
     if args.upload_assets and not args.api_key:
         return "--upload-assets 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
@@ -145,7 +181,7 @@ def validate_args(args: argparse.Namespace) -> Optional[str]:
     return None
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: Any = None) -> int:
     """CLI 主函数，返回进程退出码"""
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -158,6 +194,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     try:
+        if args.source == "ecdict-db":
+            dictionary_db_builder.build_standalone_dictionaries()
+            return 0
+        if args.source == "oxf-collins":
+            files = ecdict_ingest_service.generate_progressive_courses()
+            logger.info("牛津与柯林斯渐进式课程已全部生成: %s", files)
+            return 0
+
         tree = build_course_tree(args.source, args, api_key=args.api_key if args.target == "api" else "")
         if args.target == "api":
             submit_course_tree(tree, args.api_url, args.api_key)

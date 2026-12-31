@@ -100,7 +100,7 @@ def generate_dict_example_json(book_zip_name: str = "1521164643060_CET4_3.zip") 
     zip_path = os.path.join(SOURCES_DIR, "dict", "book", book_zip_name)
     raw_words = parse_dict_zip_file(zip_path, max_words=60)
 
-    course_ext_id = "dict_cet4_core"
+    course_ext_id = "cet4_core"
     words_per_lesson = 20
     lessons_per_chapter = 1
 
@@ -172,7 +172,7 @@ def generate_dict_example_json(book_zip_name: str = "1521164643060_CET4_3.zip") 
     )
 
     os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    output_file = os.path.join(EXAMPLES_DIR, "example_dict_cet4.json")
+    output_file = os.path.join(EXAMPLES_DIR, "dict_cet4.json")
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(course_pack, f, ensure_ascii=False, indent=2)
 

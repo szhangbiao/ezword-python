@@ -2,18 +2,17 @@
 # -*- coding: utf-8 -*-
 
 """
-ezword-python - ECDICT Ingestion Service
-针对 ECDICT 权威大词典 (sources/ECDICT) 的全球词库大纲导入服务。
-对齐《docs/ezword-课程结构与导入字段说明.md》五层树契约，通过 Ingest API 执行幂等数据入库。
+ezword-python - ECDICT Course Ingestion & Generation Service
+基于本地 ECDICT 数据库（ecdict_raw），统一生成各类专有课程包（如牛津阶梯课、柯林斯阶梯课及后续扩展课程）。
 """
 
+import sqlite3
 import os
-import csv
 import json
 import logging
 from typing import Dict, Any, List
 
-from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY
+from src.config import DB_PATH, EXAMPLES_DIR
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -23,52 +22,44 @@ from src.transformers.ezword_builder import (
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-def build_ecdict_course_tree(
-    course_ext_id: str = "ecdict_master_vocab",
-    course_title: str = "ECDICT 权威词汇大纲",
-    max_words: int = 50,
-    words_per_lesson: int = 25
+def query_words_by_sql(sql: str, params: tuple = ()) -> List[dict]:
+    """执行 SQL 查询并返回结构化词条列表"""
+    if not os.path.exists(DB_PATH):
+        logging.error("数据库文件不存在，请先运行 ecdict_analyzer 或导入脚本。")
+        return []
+
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    conn.close()
+
+    result = []
+    for r in rows:
+        word, phonetic, translation, pos, collins, oxford, frq = r
+        result.append({
+            "word": word,
+            "phonetic": f"/{phonetic}/" if phonetic else "",
+            "pos": pos,
+            "meaning": translation,
+            "collins": collins,
+            "oxford": oxford,
+            "frq": frq
+        })
+    return result
+
+def build_subdivided_course(
+    course_ext_id: str,
+    course_title: str,
+    course_intro: str,
+    raw_words: List[dict],
+    words_per_lesson: int = 20,
+    words_per_chapter: int = 100
 ) -> Dict[str, Any]:
-    """解析 sources/ECDICT/ecdict.csv 并转换为标准 5 层树 JSON"""
-    ecdict_dir = os.path.join(SOURCES_DIR, "ECDICT")
-    csv_file = None
-    if os.path.exists(ecdict_dir):
-        for f in os.listdir(ecdict_dir):
-            if f.endswith('.csv'):
-                csv_file = os.path.join(ecdict_dir, f)
-                break
-
-    raw_words = []
-    if csv_file and os.path.exists(csv_file):
-        logging.info(f"正在从本地 ECDICT 文件加载词条: {csv_file}")
-        with open(csv_file, 'r', encoding='utf-8', errors='ignore') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                w = (row.get('word') or '').strip().lower()
-                if w:
-                    raw_words.append({
-                        "word": w,
-                        "phonetic": (row.get('phonetic') or '').strip(),
-                        "pos": (row.get('pos') or '').strip(),
-                        "meaning": (row.get('translation') or '').strip()
-                    })
-                if len(raw_words) >= max_words:
-                    break
-    else:
-        logging.warning("未找到本地 ecdict.csv，使用内置高频词示例。")
-        raw_words = [
-            {"word": "ability", "phonetic": "ə'bɪləti", "pos": "n.", "meaning": "n. 能力；本领；才能"},
-            {"word": "abroad", "phonetic": "ə'brɔːd", "pos": "adv.", "meaning": "adv. 到国外；在国外"},
-            {"word": "absence", "phonetic": "'æbsəns", "pos": "n.", "meaning": "n. 不在；缺席；缺乏"}
-        ]
-
+    """将词汇列表科学拆分为 Chapter (单元) -> Lesson (课次) 的五层树结构"""
     chapters = []
     total_words = len(raw_words)
-    lessons_per_chapter = 1
-    words_per_chapter = words_per_lesson * lessons_per_chapter
     chapter_count = (total_words + words_per_chapter - 1) // words_per_chapter
-
-    logging.info(f"开始构建 ECDICT 课程树，共加载 {total_words} 个词条，构建 {chapter_count} 个章节...")
 
     for ch_idx in range(chapter_count):
         ch_ext_id = f"{course_ext_id}/ch_{ch_idx + 1}"
@@ -84,18 +75,20 @@ def build_ecdict_course_tree(
             ez_words = []
             for w_idx, item in enumerate(l_words_raw):
                 w_ext_id = f"{l_ext_id}/item_{w_idx + 1}/w"
+                meaning = item["meaning"]
+
                 ez_words.append(build_word_item(
                     external_id=w_ext_id,
                     word=item["word"],
-                    phonetic=f"/{item['phonetic']}/" if item["phonetic"] else "",
+                    phonetic=item["phonetic"],
                     pos=item["pos"],
-                    meaning=item["meaning"],
+                    meaning=meaning,
                     sort_order=w_idx
                 ))
 
             lessons.append(build_lesson(
                 external_id=l_ext_id,
-                title=f"Lesson {l_idx + 1} 基础词汇",
+                title=f"Lesson {l_idx + 1}",
                 sort_order=l_idx,
                 words=ez_words,
                 lines=[]
@@ -103,8 +96,8 @@ def build_ecdict_course_tree(
 
         chapters.append(build_chapter(
             external_id=ch_ext_id,
-            name=f"Unit {ch_idx + 1} 核心大纲",
-            intro=f"{course_title} 第 {ch_idx + 1} 单元",
+            name=f"Unit {ch_idx + 1} 核心词汇精讲",
+            intro=f"{course_title} - 第 {ch_idx + 1} 单元",
             sort_order=ch_idx,
             lessons=lessons
         ))
@@ -113,39 +106,66 @@ def build_ecdict_course_tree(
         external_id=course_ext_id,
         title=course_title,
         course_type="words",
-        intro="收录海量词条与国际音标、详细中释的大容量权威词库大纲",
-        level="B2",
+        intro=course_intro,
+        level="B1",
         visibility="public",
         chapters=chapters
     )
 
     return course_pack
 
-def ingest_ecdict_course(
-    api_url: str = INGEST_API_URL,
-    api_key: str = INGEST_API_KEY
-) -> Dict[str, Any]:
-    """一键构建并在线提交 ECDICT 词库至 Ingest API"""
-    course_tree = build_ecdict_course_tree()
+def generate_progressive_courses() -> List[str]:
+    """基于 ECDICT 数据生成 Oxford 与 Collins 基础、进阶、高阶三级系列专有课程 JSON"""
+    os.makedirs(EXAMPLES_DIR, exist_ok=True)
+    generated_files = []
 
-    if not api_key:
-        logging.warning("未配置 INGEST_API_KEY，跳过在线提交。")
-        return {"success": False, "message": "No API Key"}
+    # 1. 查询全部牛津核心词 (Oxford 3000)
+    oxford_words = query_words_by_sql("""
+        SELECT word, phonetic, translation, pos, collins, oxford, frq
+        FROM ecdict_raw
+        WHERE oxford = '1'
+        ORDER BY CAST(frq AS INTEGER) DESC
+    """)
+    if oxford_words:
+        third = len(oxford_words) // 3
+        oxford_tiers = [
+            ("oxf_basic", "牛津核心 3000 词 - 基础篇", "牛津核心词基础阶梯，适合零基础与入门巩固", oxford_words[:third]),
+            ("oxf_inter", "牛津核心 3000 词 - 进阶篇", "牛津核心词进阶阶梯，攻克核心日常词汇", oxford_words[third:third*2]),
+            ("oxf_adv", "牛津核心 3000 词 - 高阶篇", "牛津核心词高阶阶梯，完美掌握核心高级词汇", oxford_words[third*2:])
+        ]
+        for ext_id, title, intro, words in oxford_tiers:
+            if words:
+                tree = build_subdivided_course(ext_id, title, intro, words)
+                out_path = os.path.join(EXAMPLES_DIR, f"{ext_id}.json")
+                with open(out_path, 'w', encoding='utf-8') as f:
+                    json.dump(tree, f, ensure_ascii=False, indent=2)
+                generated_files.append(out_path)
+                logging.info(f"牛津阶梯课生成成功: {out_path} (共 {len(words)} 词)")
 
-    try:
-        import requests
-    except ImportError as exc:
-        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
+    # 2. 查询全部柯林斯高频词 (Collins >= 3 星)
+    collins_words = query_words_by_sql("""
+        SELECT word, phonetic, translation, pos, collins, oxford, frq
+        FROM ecdict_raw
+        WHERE collins >= '3'
+        ORDER BY CAST(collins AS INTEGER) DESC, CAST(frq AS INTEGER) DESC
+    """)
+    if collins_words:
+        third = len(collins_words) // 3
+        collins_tiers = [
+            ("col_basic", "柯林斯高频词 - 基础篇", "柯林斯 3~5 星高频基础词，覆盖最常用场景", collins_words[:third]),
+            ("col_inter", "柯林斯高频词 - 进阶篇", "柯林斯 3~5 星高频进阶词，稳步提升词汇量", collins_words[third:third*2]),
+            ("col_adv", "柯林斯高频词 - 高阶篇", "柯林斯 3~5 星高频高阶词，攻克全场景高频表达", collins_words[third*2:])
+        ]
+        for ext_id, title, intro, words in collins_tiers:
+            if words:
+                tree = build_subdivided_course(ext_id, title, intro, words)
+                out_path = os.path.join(EXAMPLES_DIR, f"{ext_id}.json")
+                with open(out_path, 'w', encoding='utf-8') as f:
+                    json.dump(tree, f, ensure_ascii=False, indent=2)
+                generated_files.append(out_path)
+                logging.info(f"柯林斯阶梯课生成成功: {out_path} (共 {len(words)} 词)")
 
-    logging.info(f"正在向 Ingest API 提交 ECDICT 权威词库: {api_url} ...")
-    headers = {
-        "Content-Type": "application/json",
-        "X-API-Key": api_key
-    }
-
-    resp = requests.post(api_url, json=course_tree, headers=headers, timeout=60)
-    logging.info(f"Ingest API 响应 Status: {resp.status_code}, Body: {resp.text}")
-    return resp.json()
+    return generated_files
 
 if __name__ == "__main__":
-    ingest_ecdict_course()
+    generate_progressive_courses()

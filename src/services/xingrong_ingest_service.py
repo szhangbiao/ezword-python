@@ -23,7 +23,7 @@ from src.transformers.ezword_builder import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 def build_xingrong_course_tree(
-    course_ext_id: str = "course_xingrong_speaking",
+    course_ext_id: str = "xingrong_speak",
     course_title: str = "星荣零基础口语表达课",
     sample_limit_courses: int = 1
 ) -> Dict[str, Any]:

@@ -26,7 +26,7 @@ def generate_xingrong_example_json(sample_limit_courses: int = 2) -> str:
 
     json_files = sorted([f for f in os.listdir(courses_dir) if f.endswith('.json')])[:sample_limit_courses]
 
-    course_ext_id = "course_xingrong_speaking"
+    course_ext_id = "xingrong_speak"
     chapters = []
 
     for ch_idx, json_file in enumerate(json_files):
@@ -82,7 +82,7 @@ def generate_xingrong_example_json(sample_limit_courses: int = 2) -> str:
     )
 
     os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    output_file = os.path.join(EXAMPLES_DIR, "example_xingrong.json")
+    output_file = os.path.join(EXAMPLES_DIR, "xingrong.json")
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(course_pack, f, ensure_ascii=False, indent=2)
 
