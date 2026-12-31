@@ -54,7 +54,7 @@
 
 | 数据源 | 数据源文件 | 核心转换 Parser | Ingest & DB Service | 生成的 Example/DB 产物 |
 | :--- | :--- | :--- | :--- | :--- |
-| **开源词书 (dict)** | `bookLists.txt` & `book/*.zip` | `src/parsers/dict_parser.py` | `src/services/dict_ingest_service.py` | `data/examples/dict_cet4.json` |
+| **开源词书 (dict)** | `bookLists.txt` & `book/*.zip` | `src/parsers/dict_parser.py` | `src/services/dict_ingest_service.py` | `data/examples/dict_cet43.json` |
 | **新概念美音 (NCE)** | `resources/NCE1`~`4` | `src/parsers/ireader_parser.py` | `src/services/ireader_ingest_service.py` | `data/examples/nce1.json` |
 | **新概念英音 (NCE85)** | `resources/85/NCE1`~`4` | `src/parsers/ireader_parser.py` | `src/services/ireader_ingest_service.py` | `data/examples/nce85_1.json` |
 | **译林课本 (Yilin)** | `resources/3A`~`6B` | `src/parsers/ireader_parser.py` | `src/services/ireader_ingest_service.py` | `data/examples/yl_3a.json` |

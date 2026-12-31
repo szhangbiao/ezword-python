@@ -42,6 +42,9 @@ logger = logging.getLogger("ezword")
 
 SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "ecdict", "ecdict-db")
 
+# dict 源未显式指定 --book-zip 时使用的默认词书（新东方四级词汇，book_id=CET4_3）
+DEFAULT_BOOK_ZIP = "1521164643060_CET4_3.zip"
+
 
 def build_parser() -> argparse.ArgumentParser:
     """构建命令行参数解析器"""
@@ -58,7 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--output",
-        help="离线 JSON 输出路径（仅 --target json）；--source ecdict 时为输出目录，默认 data/examples",
+        help=(
+            "离线 JSON 输出路径（仅 --target json）；"
+            "--source ecdict 或 dict --all-books 时为输出目录"
+        ),
     )
     parser.add_argument("--api-url", default=INGEST_API_URL, help="Ingest courses/upsert 地址")
     parser.add_argument(
@@ -79,7 +85,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-units", type=int, help="nce 单元采样上限")
     parser.add_argument("--max-courses", type=int, help="xingrong 课程采样上限")
     parser.add_argument("--nce-code", default="NCE1", help="NCE 教材代号，如 NCE1~NCE4")
-    parser.add_argument("--book-zip", default="1521164643060_CET4_3.zip", help="dict 词书 ZIP 文件名")
+    parser.add_argument(
+        "--book-zip",
+        help=f"dict 词书 ZIP 文件名（默认 {DEFAULT_BOOK_ZIP}）",
+    )
+    parser.add_argument(
+        "--all-books",
+        action="store_true",
+        help="dict 批量处理目录中的全部 81 本词书（与 --book-zip 互斥）",
+    )
+    parser.add_argument(
+        "--max-books",
+        type=int,
+        help="配合 --all-books 限制处理的词书本数",
+    )
     parser.add_argument("--verbose", action="store_true", help="输出 DEBUG 日志")
     return parser
 
@@ -120,7 +139,7 @@ def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") 
     """按数据源分派到对应构建函数，生成统一五层树字典"""
     if source == "dict":
         return dict_ingest_service.build_dict_wordbook_tree(
-            book_zip_name=args.book_zip,
+            book_zip_name=args.book_zip or DEFAULT_BOOK_ZIP,
             max_words=args.max_words if args.max_words is not None else 40,
         )
     if source == "nce":
@@ -175,6 +194,18 @@ def validate_args(args: argparse.Namespace) -> Optional[str]:
     if args.source == "ecdict" and args.output and args.output.lower().endswith(".json"):
         return "--source ecdict 一次生成 6 门课程，--output 需为输出目录（不能是单个 .json 文件路径）"
 
+    # 全量词书批处理
+    if args.all_books and args.source != "dict":
+        return "--all-books 仅支持 --source dict"
+    if args.max_books is not None and not args.all_books:
+        return "--max-books 需配合 --all-books 使用"
+    if args.all_books and args.book_zip:
+        return "--all-books 与 --book-zip 互斥：批量处理时不能指定单本词书"
+    if args.max_books is not None and args.max_books < 1:
+        return "--max-books 必须为正整数（至少 1）"
+    if args.all_books and args.output and args.output.lower().endswith(".json"):
+        return "--all-books 一次产出多本词书课程，--output 需为输出目录（不能是单个 .json 文件路径）"
+
     for name, value in (
         ("--max-words", args.max_words),
         ("--max-units", args.max_units),
@@ -214,6 +245,49 @@ def main(argv: Any = None) -> int:
                 output_dir = args.output or EXAMPLES_DIR
                 files = ecdict_ingest_service.save_progressive_courses(trees, output_dir=output_dir)
                 logger.info("牛津与柯林斯渐进式课程已全部生成: %s", files)
+            return 0
+
+        if args.source == "dict" and args.all_books:
+            # 全量 81 本批处理：单本失败不中断，最后汇总并以退出码反映
+            results = dict_ingest_service.build_all_dict_wordbook_trees(
+                max_words=args.max_words if args.max_words is not None else 40,
+                limit=args.max_books,
+            )
+            output_dir = args.output or EXPORT_DIR
+            failures = []
+            for item in results:
+                meta = item["meta"]
+                if item["error"]:
+                    failures.append(f"{meta['zip_name']}: {item['error']}")
+                    continue
+                tree = item["tree"]
+                try:
+                    if args.target == "api":
+                        submit_course_tree(tree, args.api_url, args.api_key)
+                    else:
+                        save_course_tree(tree, os.path.join(output_dir, f"{tree['externalId']}.json"))
+                except Exception as exc:  # 单本提交/落盘失败不影响其余词书
+                    failures.append(f"{meta['zip_name']}: {exc}")
+
+            logger.info("词书批处理完成: 成功 %d / %d", len(results) - len(failures), len(results))
+            if failures:
+                logger.error("存在失败项: %s", failures)
+                return 1
+            return 0
+
+        if args.source == "nce" and args.target == "api":
+            # 复用服务层的一键提交入口（含素材两步法上传），避免在 CLI 里重复实现
+            c_title, c_ext_id, c_type = get_ireader_meta(args.nce_code)
+            ireader_ingest_service.ingest_ireader_course(
+                resource_subpath=args.nce_code,
+                course_title=c_title,
+                course_ext_id=c_ext_id,
+                course_type=c_type,
+                max_units=args.max_units,
+                api_url=args.api_url,
+                api_key=args.api_key,
+                upload_assets=args.upload_assets,
+            )
             return 0
 
         tree = build_course_tree(args.source, args, api_key=args.api_key if args.target == "api" else "")

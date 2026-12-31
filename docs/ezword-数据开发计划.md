@@ -22,7 +22,7 @@
   1. `nce1.json`：新概念英语第一册美音（`externalId: "nce1"`, `title: "新概念英语第一册美音"`）。
   2. `nce85_1.json`：新概念英语第一册英音（`externalId: "nce85_1"`, `title: "新概念英语第一册英音"`）。
   3. `yl_3a.json`：译林版小学英语三年级上册（`externalId: "yl_3a"`, 特殊三部分单元处理与【Word】/【Cartoon】/【Story】格式化）。
-  4. `dict_cet4.json`：四级词书样例（`externalId: "dict_cet4"`）。
+  4. `dict_cet43.json`：四级词书样例（`externalId: "dict_cet43"`，由 `bookLists.txt` 的 `book_id: CET4_3` 派生）。
   5. `xingrong.json`：星荣口语表达课样例（`externalId: "xingrong_speak"`）。
   6. `oxf_basic.json` / `oxf_inter.json` / `oxf_adv.json`：牛津 3000 核心词渐进式三级专有课程。
   7. `col_basic.json` / `col_inter.json` / `col_adv.json`：柯林斯 3~5 星高频词渐进式三级专有课程。
@@ -50,9 +50,9 @@
 
 | 规则维度 | 具体规范说明 | 涉及文件 |
 | --- | --- | --- |
-| **`externalId` 命名** | 全项目统一保持简短且高度可识别：`nce1`, `nce85_1`, `yl_3a`, `dict_cet4`, `xingrong_speak`, `oxf_basic`, `col_basic` | 全局 `src/` |
+| **`externalId` 命名** | 全项目统一保持简短且高度可识别：`nce1`, `nce85_1`, `yl_3a`, `xingrong_speak`, `oxf_basic`, `col_basic`；词书统一为 `dict_{book_id 小写去下划线}`（如 `dict_cet43`，81 本内唯一） | 全局 `src/` |
 | **基础词典 (Dictionary)** | 不走课程 5 层树，由 `ecdict_parser` 直接构建 `ecdict_master.db` (77万词) 和 `ecdict_core.db` (8.6k词) 托管 CloudBase | `src/services/dictionary_db_builder.py` |
 | **译林课本 (Yilin)** | 每个 Unit 分为 Word/Cartoon/Story 三部分；**Word 置顶为 Lesson 1**；标题为 `Unit X Title【Word/Cartoon/Story】`；前缀 `yl_` | `src/parsers/ireader_parser.py` |
 | **新概念英语 (NCE)** | 默认 `NCE` 为美音（标题后缀 `美音`）；`85/` 为英音（标题后缀 `英音`，前缀 `nce85_`） | `src/services/ireader_ingest_service.py` |
 | **释义文本 (Meaning)** | 去除 `[Collins 4星]` 等硬编码格式化前缀，保持 `meaning` 字段纯净释义 | `src/services/ecdict_ingest_service.py` |
-| **开源词书 (dict)** | 100% 覆盖 `bookLists.txt` 中 81 本词书；支持单本与全量 81 本自动化批处理入库 | `src/services/dict_ingest_service.py` |
+| **开源词书 (dict)** | 100% 覆盖 `bookLists.txt` 中 81 本词书；支持单本（`--book-zip`）与全量 81 本（`--all-books [--max-books N]`）自动化批处理入库 | `src/services/dict_ingest_service.py` |

@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Dict, Any, Optional
 
-from src.config import SOURCES_DIR, EXAMPLES_DIR, INGEST_API_URL, INGEST_API_KEY
+from src.config import EXAMPLES_DIR, EXPORT_DIR, INGEST_API_URL, INGEST_API_KEY
 from src.parsers.ireader_parser import parse_ireader_book
 from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
@@ -216,7 +216,7 @@ def ingest_ireader_course(
 
     if not api_key:
         logging.warning("未配置 INGEST_API_KEY，跳过在线提交。离线保存 5 层树 JSON 产物...")
-        out_dir = os.path.join(SOURCES_DIR, "..", "data", "ingest_output")
+        out_dir = EXPORT_DIR
         os.makedirs(out_dir, exist_ok=True)
         out_file = os.path.join(out_dir, f"{course_tree['externalId']}_tree.json")
         with open(out_file, 'w', encoding='utf-8') as f:

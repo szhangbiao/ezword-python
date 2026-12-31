@@ -40,9 +40,11 @@ def query_words_by_sql(sql: str, params: tuple = ()) -> List[dict]:
     result = []
     for r in rows:
         word, phonetic, translation, pos, collins, oxford, frq = r
+        # 库内少数词条的 phonetic 自带斜杠（如 /ˈɪnvəntri/），直接包斜杠会产出 //…//
+        raw_phonetic = (phonetic or "").strip().strip("/").strip()
         result.append({
             "word": word,
-            "phonetic": f"/{phonetic}/" if phonetic else "",
+            "phonetic": f"/{raw_phonetic}/" if raw_phonetic else "",
             "pos": pos,
             "meaning": translation,
             "collins": collins,
@@ -149,10 +151,11 @@ def build_progressive_course_trees(max_words: Optional[int] = None) -> List[Dict
                 trees.append(build_subdivided_course(ext_id, title, intro, words))
 
     # 2. 查询全部柯林斯高频词 (Collins >= 3 星)
+    # 用 CAST 做数值比较：collins 是 TEXT 列，文本比较在出现两位数星级时会出错
     collins_words = query_words_by_sql("""
         SELECT word, phonetic, translation, pos, collins, oxford, frq
         FROM dictionary
-        WHERE collins >= '3'
+        WHERE CAST(collins AS INTEGER) >= 3
         ORDER BY CAST(collins AS INTEGER) DESC, CAST(frq AS INTEGER) DESC
     """ + limit_clause, params)
     if collins_words:

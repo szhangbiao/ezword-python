@@ -10,7 +10,7 @@ ezword-python - xingrong-courses Ingestion Service
 import os
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY, MAX_ITEMS_PER_LESSON
 from src.services.ingest_client import post_course_tree

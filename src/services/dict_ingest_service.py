@@ -8,12 +8,16 @@ ezword-python - dict (kajweb/dict) Wordbook Ingestion Service
 """
 
 import os
-import json
 import logging
 from typing import Dict, Any, List, Optional
 
-from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY
-from src.parsers.dict_parser import parse_dict_zip_file
+from src.config import INGEST_API_URL, INGEST_API_KEY
+from src.parsers.dict_parser import (
+    BOOK_DIR,
+    BOOK_LISTS_FILE,
+    get_dict_book_catalog,
+    parse_dict_zip_file,
+)
 from src.services.ingest_client import post_course_tree
 from src.transformers.ezword_builder import (
     build_course_pack,
@@ -25,37 +29,15 @@ from src.transformers.ezword_builder import (
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-BOOK_LISTS_FILE = os.path.join(SOURCES_DIR, "dict", "bookLists.txt")
-BOOK_DIR = os.path.join(SOURCES_DIR, "dict", "book")
-
-def get_dict_book_catalog() -> List[Dict[str, Any]]:
-    """读取 bookLists.txt 返回全量 81 本词书的目录元数据列表"""
-    if not os.path.exists(BOOK_LISTS_FILE):
-        logging.error(f"未找到词书目录文件: {BOOK_LISTS_FILE}")
-        return []
-
-    with open(BOOK_LISTS_FILE, 'r', encoding='utf-8') as f:
-        data = json.load(f)
-
-    raw_books = data.get('data', {}).get('normalBooksInfo', [])
-    result_catalog = []
-    for b in raw_books:
-        url = b.get('offlinedata', '')
-        zip_name = url.split('/')[-1] if url else ''
-        book_id = b.get('id', '')
-
-        # 简化 externalId，例如 CET4luan_1 -> cet4_luan1
-        clean_ext_id = book_id.lower().replace('_', '')
-
-        result_catalog.append({
-            "id": book_id,
-            "title": b.get('title', '未命名词书'),
-            "external_id": f"dict_{clean_ext_id}",
-            "word_num": b.get('wordNum', 0),
-            "zip_name": zip_name,
-            "zip_path": os.path.join(BOOK_DIR, zip_name)
-        })
-    return result_catalog
+__all__ = [
+    "BOOK_DIR",
+    "BOOK_LISTS_FILE",
+    "get_dict_book_catalog",
+    "build_dict_wordbook_tree",
+    "build_all_dict_wordbook_trees",
+    "ingest_dict_course",
+    "ingest_all_dict_wordbooks",
+]
 
 def build_dict_wordbook_tree(
     book_zip_name: Optional[str] = None,
@@ -178,6 +160,33 @@ def build_dict_wordbook_tree(
     )
 
     return course_pack
+
+def build_all_dict_wordbook_trees(
+    max_words: int = 40,
+    limit: Optional[int] = None
+) -> List[Dict[str, Any]]:
+    """批量构建目录中的词书课程树（默认全量 81 本）
+
+    单本失败不中断整批，返回每本的结果供调用方决定落盘 / 提交：
+    `[{"meta": 目录项, "tree": 五层树或 None, "error": 错误信息或 None}]`
+    """
+    cat_list = get_dict_book_catalog()
+    if not cat_list:
+        raise FileNotFoundError(f"词书目录为空或缺失: {BOOK_LISTS_FILE}")
+    if limit is not None:
+        cat_list = cat_list[:limit]
+
+    logging.info(f"=== 开始批量构建词书课程树 (共 {len(cat_list)} 本) ===")
+    results = []
+    for idx, item in enumerate(cat_list, start=1):
+        logging.info(f"[{idx}/{len(cat_list)}] {item['title']} ({item['zip_name']})")
+        try:
+            tree = build_dict_wordbook_tree(book_zip_name=item['zip_name'], max_words=max_words)
+            results.append({"meta": item, "tree": tree, "error": None})
+        except Exception as exc:  # 单本失败不影响其余词书
+            logging.error(f"词书构建失败 [{item['zip_name']}]: {exc}")
+            results.append({"meta": item, "tree": None, "error": str(exc)})
+    return results
 
 def ingest_dict_course(
     book_zip_name: Optional[str] = None,

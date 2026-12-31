@@ -9,16 +9,47 @@ ezword-python - dict (kajweb/dict) Wordbook Parser
 import os
 import zipfile
 import json
+import logging
 from typing import Dict, Any, List
 
 from src.config import SOURCES_DIR, EXAMPLES_DIR
-from src.transformers.ezword_builder import (
-    build_course_pack,
-    build_chapter,
-    build_lesson,
-    build_word_item,
-    build_practice_line
-)
+
+BOOK_LISTS_FILE = os.path.join(SOURCES_DIR, "dict", "bookLists.txt")
+BOOK_DIR = os.path.join(SOURCES_DIR, "dict", "book")
+
+
+def get_dict_book_catalog() -> List[Dict[str, Any]]:
+    """读取 bookLists.txt 返回全量 81 本词书的目录元数据列表
+
+    externalId 统一由 book_id 派生：`dict_{book_id 小写且去掉下划线}`。
+    该规则在 81 本内唯一（去掉尾部 `_N` 会让 CET4_1/2/3 之类撞成 32/81，不可采用）。
+    """
+    if not os.path.exists(BOOK_LISTS_FILE):
+        logging.error(f"未找到词书目录文件: {BOOK_LISTS_FILE}")
+        return []
+
+    with open(BOOK_LISTS_FILE, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+
+    raw_books = data.get('data', {}).get('normalBooksInfo', [])
+    result_catalog = []
+    for b in raw_books:
+        url = b.get('offlinedata', '')
+        zip_name = url.split('/')[-1] if url else ''
+        book_id = b.get('id', '')
+
+        # 简化 externalId，例如 CET4luan_1 -> dict_cet4luan1
+        clean_ext_id = book_id.lower().replace('_', '')
+
+        result_catalog.append({
+            "id": book_id,
+            "title": b.get('title', '未命名词书'),
+            "external_id": f"dict_{clean_ext_id}",
+            "word_num": b.get('wordNum', 0),
+            "zip_name": zip_name,
+            "zip_path": os.path.join(BOOK_DIR, zip_name)
+        })
+    return result_catalog
 
 def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, Any]]:
     """从 ZIP 文件中解析出归一化的词条及例句结构"""
@@ -95,84 +126,22 @@ def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, A
 
     return raw_items
 
-def generate_dict_example_json(book_zip_name: str = "1521164643060_CET4_3.zip") -> str:
-    """生成词书（如 CET4）的 5 层树 JSON 样例"""
-    zip_path = os.path.join(SOURCES_DIR, "dict", "book", book_zip_name)
-    raw_words = parse_dict_zip_file(zip_path, max_words=60)
+def generate_dict_example_json(
+    book_zip_name: str = "1521164643060_CET4_3.zip",
+    max_words: int = 60
+) -> str:
+    """生成词书（如 CET4）的 5 层树 JSON 样例
 
-    course_ext_id = "cet4_core"
-    words_per_lesson = 20
-    lessons_per_chapter = 1
+    委托给 dict_ingest_service.build_dict_wordbook_tree，保证与 CLI 走同一套
+    externalId 规则（目录派生）与同一份树构建逻辑，不再各自维护一份。
+    """
+    # 局部导入：dict_ingest_service 顶层依赖本模块，直接顶层导入会形成循环依赖
+    from src.services.dict_ingest_service import build_dict_wordbook_tree
 
-    chapters = []
-    total_words = len(raw_words)
-    words_per_chapter = words_per_lesson * lessons_per_chapter
-    chapter_count = (total_words + words_per_chapter - 1) // words_per_chapter
-
-    for ch_idx in range(chapter_count):
-        ch_ext_id = f"{course_ext_id}/ch_{ch_idx + 1}"
-        ch_words = raw_words[ch_idx * words_per_chapter : (ch_idx + 1) * words_per_chapter]
-
-        lessons = []
-        lesson_count = (len(ch_words) + words_per_lesson - 1) // words_per_lesson
-
-        for l_idx in range(lesson_count):
-            l_ext_id = f"{ch_ext_id}/l_{l_idx + 1}"
-            l_words_raw = ch_words[l_idx * words_per_lesson : (l_idx + 1) * words_per_lesson]
-
-            ez_words = []
-            ez_lines = []
-
-            for w_idx, item in enumerate(l_words_raw):
-                w_ext_id = f"{l_ext_id}/item_{w_idx + 1}/w"
-
-                ez_words.append(build_word_item(
-                    external_id=w_ext_id,
-                    word=item["word"],
-                    phonetic=item["phonetic"],
-                    pos=item["pos"],
-                    meaning=item["meaning"],
-                    sort_order=w_idx
-                ))
-
-                # 将词书自带的例句作为练习句存入 lines（无 chunksJson）
-                for s_idx, (s_en, s_zh) in enumerate(item["sentences"]):
-                    s_ext_id = f"{l_ext_id}/item_{w_idx + 1}/s_{s_idx + 1}"
-                    ez_lines.append(build_practice_line(
-                        external_id=s_ext_id,
-                        en=s_en,
-                        zh=s_zh,
-                        sort_order=len(ez_lines)
-                    ))
-
-            lessons.append(build_lesson(
-                external_id=l_ext_id,
-                title=f"Lesson {l_idx + 1}",
-                sort_order=l_idx,
-                words=ez_words,
-                lines=ez_lines
-            ))
-
-        chapters.append(build_chapter(
-            external_id=ch_ext_id,
-            name=f"Unit {ch_idx + 1} 核心词汇",
-            intro=f"包含四级高频核心词",
-            sort_order=ch_idx,
-            lessons=lessons
-        ))
-
-    course_pack = build_course_pack(
-        external_id=course_ext_id,
-        title="新东方四级核心词汇",
-        course_type="words",
-        intro="包含四级考试高频核心词汇与经典真题双语例句",
-        level="B1",
-        visibility="public",
-        chapters=chapters
-    )
+    course_pack = build_dict_wordbook_tree(book_zip_name=book_zip_name, max_words=max_words)
 
     os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    output_file = os.path.join(EXAMPLES_DIR, "dict_cet4.json")
+    output_file = os.path.join(EXAMPLES_DIR, f"{course_pack['externalId']}.json")
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(course_pack, f, ensure_ascii=False, indent=2)
 

@@ -29,7 +29,7 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
         ├── words (词条：单词 / 短语 / 长句 / 阅读段落)
         └── practice_lines (练习句：英文 / 中译 / 语块拆分 chunks / 重读标记)
 ```
-- 幂等要求：所有节点必须具备全局唯一的 `externalId`，保持简短可识别（如 `nce1`, `nce85_1`, `yl_3a`, `dict_cet4`, `oxf_basic`, `col_basic`）。
+- 幂等要求：所有节点必须具备全局唯一的 `externalId`，保持简短可识别（如 `nce1`, `nce85_1`, `yl_3a`, `dict_cet43`, `oxf_basic`, `col_basic`）。
 
 2. **独立查词 SQLite 数据库（面向 CloudBase CDN 托管与本地查词）**：
 - `db/ecdict_master.db`：770,611 词全量底座。
@@ -49,7 +49,7 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
 | `sources/xingrong-courses/` | 星荣口语表达课 `data/courses/*.json` | `src/parsers/xingrong_parser.py`、`src/services/xingrong_ingest_service.py` |
 
 产出目录：
-- `data/examples/`：人可读的标准无前缀样例 JSON（`nce1.json`, `nce85_1.json`, `yl_3a.json`, `dict_cet4.json`, `xingrong.json`, `oxf_basic/inter/adv.json`, `col_basic/inter/adv.json`）。
+- `data/examples/`：人可读的标准无前缀样例 JSON（`nce1.json`, `nce85_1.json`, `yl_3a.json`, `dict_cet43.json`, `xingrong.json`, `oxf_basic/inter/adv.json`, `col_basic/inter/adv.json`）。
 - `db/`：`ecdict_master.db` 与 `ecdict_core.db` 独立 SQLite 文件。
 
 ---
@@ -60,12 +60,14 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
    - `src/` 包结构：`config.py`、`parsers/`（按源解析）、`transformers/ezword_builder.py`（五层树构建）、`services/`（按源服务及 SQLite 构建）。
    - 统一命令行入口为根目录 `main.py`，支持 `--source dict | nce | xingrong | ecdict | ecdict-db`：
      - `python main.py --source dict --target json --max-words 40`
+     - `python main.py --source dict --all-books [--max-books N]`（批量处理目录中的全部 81 本词书，与 `--book-zip` 互斥；单本失败不中断，最后汇总并以退出码反映）
      - `python main.py --source ecdict-db`（先构建 `db/ecdict_master.db` 与 `db/ecdict_core.db`；只写 `db/`，不接受 `--target api` / `--output` / `--max-words`）
      - `python main.py --source ecdict`（查 `db/ecdict_master.db` 生成牛津/柯林斯阶梯课，依赖上一步产物；`--target api` 会逐门提交 6 门课程，`--output` 为输出目录，`--max-words` 为牛津/柯林斯各维度的采样上限）
      - `python main.py --source nce --nce-code 85/NCE1 --target api --upload-assets`
    - 统一样例生成入口为 `scripts/generate_all_examples.py`。
    - 所有 Ingest 提交统一走 `src/services/ingest_client.py`（按需导入 `requests`、校验 HTTP 状态与业务 `code`）；查词库构建先写 `.building` 临时库、成功后原子替换，失败保留原产物并以非 0 退出码结束。
 2. **特殊语料规则**：
+   - **开源词书 (dict)**：`externalId` 统一由 `bookLists.txt` 的 `book_id` 派生为 `dict_{book_id 小写去下划线}`（如 `CET4_3` → `dict_cet43`）；该规则在 81 本内唯一，去掉尾部 `_N` 会让 `CET4_1/2/3` 之类撞车，故不可简化。样例生成与 CLI 共用 `dict_ingest_service.build_dict_wordbook_tree` 同一套实现。
    - **译林小学英语 (`3A`~`6B`)**：Unit 分 Cartoon/Story/Word 三部分；**Word 置顶为 Lesson 1**；标题为 `Unit X Title【Word/Cartoon/Story】`；前缀 `yl_`。
    - **新概念英语 (NCE)**：美音标题 `新概念英语第X册美音` (`nceX`)；`85/` 英音标题 `新概念英语第X册英音` (`nce85_X`)。
    - **简短 externalId**：无多余修饰词，保持干净（如 `nce1`, `col_basic`）。
