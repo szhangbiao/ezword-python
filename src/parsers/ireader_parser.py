@@ -14,6 +14,30 @@ from typing import Dict, Any, List
 
 from src.config import SOURCES_DIR
 
+# 单元标题行：时间轴中以 "Unit <数字>" 开头的行（如 "Unit 1 Good Habits — Cartoon Time."）
+_UNIT_TITLE_RE = re.compile(r"^\s*Unit\s*\d+\b", re.IGNORECASE)
+# 单元标题尾部的 part 名后缀，提取单元名时需剥离（如 "— Cartoon Time."、"- Word List"、" Story time"）
+_PART_SUFFIX_RE = re.compile(
+    r"\s*(?:[—–\-:：]\s*)?(?:Cartoon|Story|Word)\s*(?:Time|Lists?)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+# part 副标题行：如 "Cartoon time: Hi, I'm Bobby"、"Story time: My favorite subject"
+_PART_TITLE_RE = re.compile(r"^\s*(?:Cartoon|Story|Word)\s*(?:Time|Lists?)\b", re.IGNORECASE)
+# part 副标题只可能出现在音频开头，超出该时长的同名行属于正文（如单词表里的 "word /wɜːd/"）
+_PART_TITLE_MAX_MS = 8000
+
+
+def clean_unit_title(raw: str) -> str:
+    """从原始时间轴行中提取单元标题：取英文部分并剥离尾部的 part 名后缀"""
+    en = raw.split('|')[0].strip()
+    return _PART_SUFFIX_RE.sub("", en).strip()
+
+
+def has_real_unit_title(title: str) -> bool:
+    """判断标题是否含真实单元名，而非仅有 "Unit N"（源数据缺失单元名时的兜底形态）"""
+    return bool(re.match(r"^\s*Unit\s*\d+\s*[:：—\-]?\s*\S", title, re.IGNORECASE))
+
+
 def parse_lrc_timestamp_to_ms(time_str: str) -> int:
     """将 [00:18.26] 格式解析为毫秒数 18260"""
     m = re.match(r"(\d+):(\d+)\.(\d+)", time_str)
@@ -26,10 +50,16 @@ def parse_lrc_timestamp_to_ms(time_str: str) -> int:
     return (minutes * 60 + seconds) * 1000 + ms
 
 def parse_lrc_file(lrc_path: str) -> Dict[str, Any]:
-    """解析单个 LRC 文件：提取标题元数据及双语时间轴句子列表"""
+    """解析单个 LRC 文件：提取标题元数据及双语时间轴句子列表
+
+    标题行（单元标题、part 副标题）只用于提取元数据，不会进入 lines。
+    单元标题优先取自时间轴首行；`[ti:]` 在部分册次（4B/5A/5B/6A）里写的是 part 名
+    （如 `Unit 1 Cartoon Time`），因此仅作为时间轴缺失时的兜底。
+    """
     if not os.path.exists(lrc_path):
         return {"unit_title": "", "lesson_title": "", "lines": []}
 
+    ti_title = ""
     unit_title = ""
     lesson_title = ""
     lines_raw = []
@@ -40,35 +70,48 @@ def parse_lrc_file(lrc_path: str) -> Dict[str, Any]:
             # 匹配 [ti:...] 或 [al:...]
             m_meta = re.match(r"\[(ti|al):(.*)\]", line)
             if m_meta:
-                key = m_meta.group(1)
-                val = m_meta.group(2).strip()
-                if key == "ti" and not unit_title:
-                    unit_title = val
+                if m_meta.group(1) == "ti" and not ti_title:
+                    ti_title = m_meta.group(2).strip()
                 continue
 
             m = re.match(r"\[(\d+:\d+\.\d+)\](.*)", line)
-            if m:
-                time_str = m.group(1)
-                content_str = m.group(2).strip()
-                if not content_str:
-                    continue
+            if not m:
+                continue
 
-                # 检查是否为标题行（通常在 00:00.00 或 00:02.46 附近）
-                start_ms = parse_lrc_timestamp_to_ms(time_str)
-                if start_ms < 5000:
-                    if "Unit" in content_str and not unit_title:
-                        unit_title = content_str
-                        continue
-                    elif ("time" in content_str.lower() or "lists" in content_str.lower() or "story" in content_str.lower() or "cartoon" in content_str.lower()) and not lesson_title:
-                        lesson_title = content_str
-                        continue
+            time_str = m.group(1)
+            content_str = m.group(2).strip()
+            if not content_str:
+                continue
 
-                parts = content_str.split('|')
-                en = parts[0].strip()
-                zh = parts[1].strip() if len(parts) > 1 else ""
+            start_ms = parse_lrc_timestamp_to_ms(time_str)
+            en_head = content_str.split('|')[0].strip()
 
-                if en and not en.startswith("Lesson") and not en.startswith("Listen"):
-                    lines_raw.append({"start_ms": start_ms, "en": en, "zh": zh})
+            # 单元标题行：以 "Unit N" 开头，提取标题后不进入练习句
+            if _UNIT_TITLE_RE.match(en_head):
+                candidate = clean_unit_title(content_str)
+                # 已有标题时，仅当新候选含真实单元名才覆盖（避免 "Unit 1" 覆盖 "Unit 1 Cinderella"）
+                if candidate and (not unit_title or has_real_unit_title(candidate)):
+                    unit_title = candidate
+                continue
+
+            # part 副标题行：仅可能出现在音频开头，提取后不进入练习句
+            if start_ms < _PART_TITLE_MAX_MS and _PART_TITLE_RE.match(en_head):
+                if not lesson_title:
+                    lesson_title = content_str
+                continue
+
+            parts = content_str.split('|')
+            en = parts[0].strip()
+            zh = parts[1].strip() if len(parts) > 1 else ""
+
+            if en and not en.startswith("Lesson") and not en.startswith("Listen"):
+                lines_raw.append({"start_ms": start_ms, "en": en, "zh": zh})
+
+    # [ti:] 兜底：仅当时间轴未给出单元标题、且 ti 本身含真实单元名时才采用
+    if not unit_title and ti_title and _UNIT_TITLE_RE.match(ti_title):
+        candidate = clean_unit_title(ti_title)
+        if candidate:
+            unit_title = candidate
 
     parsed_lines = []
     for i in range(len(lines_raw)):
@@ -132,12 +175,17 @@ def parse_ireader_book(resource_subpath: str = "NCE1") -> List[Dict[str, Any]]:
 
         structured_chapters = []
         for u_key, parts in sorted(unit_groups.items()):
-            # 尝试从第一部分获取单元大标题
+            # 单元大标题：遍历所有 part，优先取含真实单元名的那个
+            # （部分册次 Cartoon part 的 LRC 首行只有 "Unit 1 Cartoon Time"，真实单元名在 Story part 里）
             chapter_name = u_key
             for p in parts:
-                if p["unit_title_from_lrc"]:
-                    chapter_name = p["unit_title_from_lrc"].split('|')[0].strip()
-                    break
+                candidate = p["unit_title_from_lrc"]
+                if not candidate:
+                    continue
+                if not chapter_name or chapter_name == u_key or (
+                    has_real_unit_title(candidate) and not has_real_unit_title(chapter_name)
+                ):
+                    chapter_name = candidate
 
             # 单词 (Word) 排在最前面，其次是 Cartoon 与 Story
             def part_sort_key(p):

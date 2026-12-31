@@ -76,3 +76,7 @@ INGEST_API_KEY = get_env("INGEST_API_KEY")
 # 默认分包逻辑配置
 DEFAULT_WORDS_PER_LESSON = 20
 DEFAULT_LESSONS_PER_CHAPTER = 5
+
+# 契约硬上限：《ezword-课程结构与导入字段说明.md》§4.3 规定单课 words / lines 数组均 ≤ 500，
+# 超出将被 Ingest API 拒绝。构建课程树时需按此上限切分课次。
+MAX_ITEMS_PER_LESSON = 500

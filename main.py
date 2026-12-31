@@ -178,8 +178,9 @@ def validate_args(args: argparse.Namespace) -> Optional[str]:
         ("--max-units", args.max_units),
         ("--max-courses", args.max_courses),
     ):
-        if value is not None and value < 0:
-            return f"{name} 必须为非负整数"
+        # 必须为正整数：0 会产出 0 章节的空壳树，违反「至少 1 个章节」的发布完整性校验
+        if value is not None and value < 1:
+            return f"{name} 必须为正整数（至少 1），否则会产出无章节的空壳课程树"
     return None
 
 

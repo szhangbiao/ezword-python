@@ -12,7 +12,7 @@ import json
 import logging
 from typing import Dict, Any, List
 
-from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY
+from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY, MAX_ITEMS_PER_LESSON
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -48,36 +48,49 @@ def build_xingrong_course_tree(
 
         ch_ext_id = f"{course_ext_id}/ch_{ch_idx + 1}"
 
-        ez_lines = []
-        for l_idx, stmt in enumerate(statements):
-            line_ext_id = f"{ch_ext_id}/l_1/s_{l_idx + 1}"
-            en = stmt.get("english", "").strip()
-            zh = stmt.get("chinese", "").strip()
+        # 先过滤出有效练习句，再按契约上限切分课次（单课 lines ≤ MAX_ITEMS_PER_LESSON）
+        valid_lines = [
+            (stmt.get("english", "").strip(), stmt.get("chinese", "").strip())
+            for stmt in statements
+        ]
+        valid_lines = [(en, zh) for en, zh in valid_lines if en]
 
-            if en:
-                ez_lines.append(build_practice_line(
-                    external_id=line_ext_id,
+        chunks = [
+            valid_lines[i:i + MAX_ITEMS_PER_LESSON]
+            for i in range(0, len(valid_lines), MAX_ITEMS_PER_LESSON)
+        ] or [[]]
+
+        lessons = []
+        for l_idx, chunk in enumerate(chunks):
+            ez_lines = [
+                build_practice_line(
+                    external_id=f"{ch_ext_id}/l_{l_idx + 1}/s_{s_idx + 1}",
                     en=en,
                     zh=zh,
-                    sort_order=l_idx
-                ))
+                    sort_order=s_idx
+                )
+                for s_idx, (en, zh) in enumerate(chunk)
+            ]
+            total_lines += len(ez_lines)
 
-        total_lines += len(ez_lines)
+            lesson_title = f"第 {course_no} 课 精选造句与表达练习"
+            if len(chunks) > 1:
+                lesson_title += f"（{l_idx + 1}/{len(chunks)}）"
 
-        ez_lesson = build_lesson(
-            external_id=f"{ch_ext_id}/l_1",
-            title=f"第 {course_no} 课 精选造句与表达练习",
-            sort_order=0,
-            words=[],
-            lines=ez_lines
-        )
+            lessons.append(build_lesson(
+                external_id=f"{ch_ext_id}/l_{l_idx + 1}",
+                title=lesson_title,
+                sort_order=l_idx,
+                words=[],
+                lines=ez_lines
+            ))
 
         ez_chapter = build_chapter(
             external_id=ch_ext_id,
             name=f"第 {course_no} 课 基础语块与造句",
             intro=f"星荣零基础英语 第 {course_no} 课",
             sort_order=ch_idx,
-            lessons=[ez_lesson]
+            lessons=lessons
         )
 
         chapters.append(ez_chapter)
