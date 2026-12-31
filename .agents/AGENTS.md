@@ -10,17 +10,18 @@
 - **核心定位**：针对 Ezword 英语学习系统（覆盖少儿英语、成人英语、考试备考、教材同步等多场景），负责英语词典、开源词书、教材语料、经典例句及音频资源的**采集、清洗、标准化映射与入库**。
 - **技术栈**：
   - **语言与开发环境**：Python 3.x
-  - **数据库**：本地 Docker PostgreSQL 数据库 + 本地 SQLite 缓存
+  - **数据库**：本地 Docker PostgreSQL 数据库 + 本地 SQLite 缓存与全量词典数据库
   - **后端对接**：常规情况下统一使用官方 **Ingest API** 通道（`POST /api/v1/ingest/courses/upsert`）进行数据提交，严禁常规业务中直连 PG 数据库写入（保证契约校验、任务追溯与素材关联机制完整生效）。对齐 `ezword-server` 服务端架构。
   - **音频处理**：有道发音 API + Python `edge-tts`（带前置静音填充）+ `pydub`
-  - **依赖与凭证**：依赖清单见 `requirements.txt`（离线生成 JSON 零第三方依赖，仅调用 Ingest API 需要 `requests`）；凭证通过环境变量 `INGEST_API_KEY` 或 `main.py --api-key` 显式提供，代码内不设默认 Key
+  - **依赖与凭证**：依赖清单见 `requirements.txt`（离线生成 JSON 零第三方依赖，仅调用 Ingest API 需要 `requests`）；`INGEST_API_URL` 与 `INGEST_API_KEY` 由 `src/config.py` 按 **进程环境变量 > 项目根目录本地 `.env` 文件 > 默认值** 的优先级读取（`.env` 已加入 `.gitignore`，代码内不设默认 Key），也可用 `main.py --api-key` 临时覆盖；新机器初始化时把 `.env.example` 复制为 `.env` 并填入真实值即可
 
 ---
 
-## 2. 目标数据结构契约（暂定基线）
+## 2. 目标数据结构契约（5 层树状模型 & SQLite 查词库解耦）
 
-采集与清洗后的数据，当前以 [ezword-课程结构与导入字段说明.md](../docs/ezword-课程结构与导入字段说明.md) 中定义的 **五层树状模型** 作为暂定基线契约。后续在数据采集与分析过程中，**可根据实际源数据的特点对该结构进行迭代优化与调整**：
+系统采用了**“课程包 5 层树状模型”与“独立查词 SQLite 数据库”彻底解耦**的架构：
 
+1. **课程包 5 层树状模型（面向跟读与背单词学习）**：
 ```text
 course_packs (课程包 / 元信息 / 类型 / 难度分级)
 └── course_chapters (章节 / 单元 Unit)
@@ -28,51 +29,42 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
         ├── words (词条：单词 / 短语 / 长句 / 阅读段落)
         └── practice_lines (练习句：英文 / 中译 / 语块拆分 chunks / 重读标记)
 ```
+- 幂等要求：所有节点必须具备全局唯一的 `externalId`，保持简短可识别（如 `nce1`, `nce85_1`, `yl_3a`, `dict_cet4`, `oxf_basic`, `col_basic`）。
 
-### 核心幂等要求
-- 所有节点必须具备全局唯一的 `externalId`。
-- 层级 ID 命名推荐规则：`dict_{bookId}/ch_{ch_idx}/l_{l_idx}/w_{w_idx}`。
-- 同一 `source + externalId` 重复导入时触发 `upsert`（自动更新非覆盖）。
+2. **独立查词 SQLite 数据库（面向 CloudBase CDN 托管与本地查词）**：
+- `db/ecdict_master.db`：770,611 词全量底座。
+- `db/ecdict_core.db`：8,669 词精简高频库。
 
 ---
 
 ## 3. 数据资源清单 (Data Assets)
 
-**原始数据源统一存放在 `sources/` 目录**（`data/` 仅用于存放产出：样例、离线整树与静态导出，不存放原始语料），主要来源参见 [README.md](../README.md)：
+**原始数据源统一存放在 `sources/` 目录**，主要来源参见 [README.md](../README.md)：
 
 | 目录 | 内容 | 对应模块 |
 | --- | --- | --- |
-| `sources/dict/` | `kajweb/dict` 词书 ZIP（80+ 本，含 CET4/6、考研、同步教材） | `src/parsers/dict_parser.py`、`src/services/dict_ingest_service.py` |
-| `sources/ECDICT/` | `ecdict.csv` 大词库（音标、释义、词频、`tag` 考试标签） | `src/parsers/ecdict_parser.py`、`src/services/ecdict_ingest_service.py` |
-| `sources/iReader/` | NCE1~4 及 3A~6A 的 MP3 + LRC 时间戳字幕、`book.json` | `src/parsers/nce_parser.py`、`src/services/nce_ingest_service.py` |
+| `sources/dict/` | `kajweb/dict` 词书 ZIP（81 本全量支持，含 CET4/6、考研、同步教材） | `src/parsers/dict_parser.py`、`src/services/dict_ingest_service.py` |
+| `sources/ECDICT/` | `ecdict.csv` 大词库（音标、释义、词频、`tag` 考试标签） | `src/parsers/ecdict_parser.py`、`src/services/ecdict_ingest_service.py`、`src/services/dictionary_db_builder.py` |
+| `sources/iReader/` | NCE1~4 (美音 `NCE` 与英音 `85/`) 及 译林课本 `3A`~`6B` 的 MP3 + LRC | `src/parsers/ireader_parser.py`、`src/services/ireader_ingest_service.py` |
 | `sources/xingrong-courses/` | 星荣口语表达课 `data/courses/*.json` | `src/parsers/xingrong_parser.py`、`src/services/xingrong_ingest_service.py` |
-| `sources/DictionaryData/` | 词汇难度、认知率与词频补充 CSV | 待接入 |
-| `sources/english-dictionary/` | 牛津 / 柯林斯 / 简明英汉等词典语料 | 待接入 |
 
-产出目录：`data/examples/`（阶段二人工确认用样例 JSON）、`data/ingest_output/`（离线整树产物）、`data/export/`（`main.py --target json` 默认导出目录）。
+产出目录：
+- `data/examples/`：人可读的标准无前缀样例 JSON（`nce1.json`, `nce85_1.json`, `yl_3a.json`, `dict_cet4.json`, `xingrong.json`, `oxf_basic/inter/adv.json`, `col_basic/inter/adv.json`）。
+- `db/`：`ecdict_master.db` 与 `ecdict_core.db` 独立 SQLite 文件。
 
 ---
 
-## 4. 工程级别代码设计规范（项目级 & 可重复运行 & 易维护）
+## 4. 工程级别代码设计规范
 
-为了保证代码具备**项目级别可维护性、高扩充性与安全可重复运行能力**，所有 Python 代码开发必须遵守以下规范：
-
-1. **项目结构模块化（非一次性单文件脚本）**：
-   - 统一采用 `src/` 包结构：`config.py`、`parsers/`（按源解析）、`transformers/ezword_builder.py`（五层树构建）、`services/`（按源分立的 `*_ingest_service.py`）。
-   - 统一命令行入口为根目录 `main.py`，默认离线生成 JSON，显式指定 `--target api` 才访问 Ingest API：
+1. **项目结构模块化**：
+   - `src/` 包结构：`config.py`、`parsers/`（按源解析）、`transformers/ezword_builder.py`（五层树构建）、`services/`（按源服务及 SQLite 构建）。
+   - 统一命令行入口为根目录 `main.py`，支持 `--source dict | nce | xingrong | ecdict | ecdict-db`：
      - `python main.py --source dict --target json --max-words 40`
-     - `python main.py --source nce --target api --upload-assets --max-units 5`（需先设置 `INGEST_API_KEY`）
-   - 素材上传仅在 `--source nce --target api --upload-assets` 且凭证存在时执行，禁止隐式上传。
-2. **幂等性与可重复运行（Re-runnability & Idempotency）**：
-   - 保证脚本可以重复无副作用运行。
-   - 常规入库统一通过 **Ingest API**（`POST /api/v1/ingest/courses/upsert`）进行整树幂等 Upsert 提交。不直连 PG 数据库写表。
-   - 凭证只从环境变量 `INGEST_API_KEY` 或 `--api-key` 读取，不写入代码默认值。
-3. **健壮性与可维护性**：
-   - 使用标准类型注解（Type Hints）与统一日志库（`logging`），严禁泛滥使用裸 `print`。
-   - 实现单条数据容错隔离：单个异常节点不应导致整批 ETL 崩溃。
-4. **工具使用守则**：
-   - 严禁使用 shell 命令（如 `sed`、`echo`、`cat << EOF`）直接读写或查看文件。
-   - 必须使用内置工具 `write_file`、`replace_file_content`、`read_file`、`find_files`、`grep` 等。
-5. **依赖与验证**：
-   - 第三方依赖统一登记在 `requirements.txt`；HTTP 依赖 `requests` 按需导入，离线构建不得因缺少第三方库而失败。
-   - 核心逻辑与 CLI 参数校验由 `tests/` 下的标准库 `unittest` 覆盖，改动后运行 `python3 -m unittest discover -s tests` 验证。
+     - `python main.py --source ecdict-db`（先构建 `db/ecdict_master.db` 与 `db/ecdict_core.db`）
+     - `python main.py --source ecdict`（查 `db/ecdict_master.db` 生成牛津/柯林斯阶梯课，依赖上一步产物）
+     - `python main.py --source nce --nce-code 85/NCE1 --target api --upload-assets`
+   - 统一样例生成入口为 `scripts/generate_all_examples.py`。
+2. **特殊语料规则**：
+   - **译林小学英语 (`3A`~`6B`)**：Unit 分 Cartoon/Story/Word 三部分；**Word 置顶为 Lesson 1**；标题为 `Unit X Title【Word/Cartoon/Story】`；前缀 `yl_`。
+   - **新概念英语 (NCE)**：美音标题 `新概念英语第X册美音` (`nceX`)；`85/` 英音标题 `新概念英语第X册英音` (`nce85_X`)。
+   - **简短 externalId**：无多余修饰词，保持干净（如 `nce1`, `col_basic`）。

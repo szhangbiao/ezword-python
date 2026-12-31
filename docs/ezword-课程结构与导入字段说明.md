@@ -437,3 +437,26 @@ GET  /api/v1/admin/review-publish/history             发布历史
 4. **`dictionary`（全局底层大词典类，如 ECDICT 权威大词典）**：
    - **特点**：几十万词条的庞大底座数据库，作为全局查词引擎。
    - **CloudBase 策略**：独立打包为离线搜索词典文件或分片索引 JSON，供客户端本地检索。
+
+---
+
+## 14. 特殊语料清洗与标识命名规范
+
+在实际数据抽取与转换流水线中，针对特殊语料库遵循以下清洗与命名规范：
+
+1. **`externalId` 简短可识别原则**：
+   - 全项目所有课程包的 `externalId` 在保持唯一性与标识性的同时，尽量简短。例如：
+     - 新概念美音：`nce1`, `nce2`…
+     - 新概念英音：`nce85_1`, `nce85_2`…
+     - 译林小学英语：`yl_3a`, `yl_4b`…
+     - 四级词书：`dict_cet4`
+     - 牛津/柯林斯阶梯课：`oxf_basic`, `col_basic`…
+2. **译林版小学英语 (`3A`~`6B`) 结构化清洗**：
+   - 包含 Cartoon Time、Story Time、Word Lists 三部分。
+   - **单词表（Word Lists）强制排在 Lesson 1**。
+   - 课次标题从 LRC 头部大标题解析并格式化为 `Unit X Title【Word】`、`Unit X Title【Cartoon】`、`Unit X Title【Story】`。
+3. **新概念英语 (NCE) 口音规范**：
+   - 默认 NCE1~4 为美音，标题格式为 `新概念英语第一册美音`（不加括号）。
+   - `85/` 目录下的 NCE1~4 为英音，标题格式为 `新概念英语第一册英音`（`externalId: nce85_1`）。
+4. **底层大词典 (ECDICT) 独立数据库解耦**：
+   - 不作为 5 层树课程上架，而是由 `dictionary_db_builder` 离线构建为 `ecdict_master.db`（77万词）与 `ecdict_core.db`（8,669 词）供 CloudBase CDN 托管与客户端离线检索。

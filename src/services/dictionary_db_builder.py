@@ -11,19 +11,17 @@ import sqlite3
 import os
 import logging
 
-from src.config import BASE_DIR
+from src.config import DB_DIR, ECDICT_CORE_DB_PATH, ECDICT_MASTER_DB_PATH
 from src.parsers.ecdict_parser import parse_ecdict_csv
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-OUTPUT_DB_DIR = os.path.join(BASE_DIR, "db")
-
 def build_standalone_dictionaries():
     """使用 ecdict_parser 流式解析 ecdict.csv，直接构建 Core 版与 Master 版查词专用 SQLite 数据库"""
-    os.makedirs(OUTPUT_DB_DIR, exist_ok=True)
+    os.makedirs(DB_DIR, exist_ok=True)
 
-    master_db_path = os.path.join(OUTPUT_DB_DIR, "ecdict_master.db")
-    core_db_path = os.path.join(OUTPUT_DB_DIR, "ecdict_core.db")
+    master_db_path = ECDICT_MASTER_DB_PATH
+    core_db_path = ECDICT_CORE_DB_PATH
 
     if os.path.exists(master_db_path):
         os.remove(master_db_path)

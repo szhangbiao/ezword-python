@@ -7,11 +7,13 @@ ezword-python 统一命令行入口 (CLI Orchestrator)
 离线生成五层树 JSON：
     python main.py --source dict --target json
     python main.py --source nce --nce-code NCE1 --max-units 3
-    python main.py --source oxf-collins   # 生成牛津与柯林斯阶梯课程 JSON
+    python main.py --source ecdict        # 生成牛津与柯林斯阶梯课程 JSON（需先有 ecdict_master.db）
     python main.py --source ecdict-db     # 构建独立查词 SQLite 数据库 (ecdict_core.db & ecdict_master.db)
 
-通过官方 Ingest API 幂等入库：
-    export INGEST_API_KEY='ezword_dev_key_2026'
+通过官方 Ingest API 幂等入库（凭证与地址从项目根目录 .env 或进程环境变量读取）：
+    # .env 内容示例：
+    #   INGEST_API_URL=http://localhost:3000/api/v1/ingest/courses/upsert
+    #   INGEST_API_KEY=<你的明文 Key>
     python main.py --source dict --target api --max-words 40
     python main.py --source nce --target api --upload-assets --max-units 5
 """
@@ -36,7 +38,7 @@ from src.services import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("ezword")
 
-SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "oxf-collins", "ecdict-db")
+SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "ecdict", "ecdict-db")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -167,7 +169,7 @@ def validate_args(args: argparse.Namespace) -> Optional[str]:
     """校验参数组合，返回错误说明或 None"""
     if args.upload_assets and (args.source != "nce" or args.target != "api"):
         return "--upload-assets 仅支持 --source nce 且 --target api"
-    if args.target == "api" and not args.api_key and args.source not in ("oxf-collins", "ecdict-db"):
+    if args.target == "api" and not args.api_key and args.source not in ("ecdict", "ecdict-db"):
         return "--target api 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
     if args.upload_assets and not args.api_key:
         return "--upload-assets 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
@@ -197,7 +199,7 @@ def main(argv: Any = None) -> int:
         if args.source == "ecdict-db":
             dictionary_db_builder.build_standalone_dictionaries()
             return 0
-        if args.source == "oxf-collins":
+        if args.source == "ecdict":
             files = ecdict_ingest_service.generate_progressive_courses()
             logger.info("牛津与柯林斯渐进式课程已全部生成: %s", files)
             return 0

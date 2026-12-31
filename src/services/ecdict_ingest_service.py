@@ -3,7 +3,8 @@
 
 """
 ezword-python - ECDICT Course Ingestion & Generation Service
-基于本地 ECDICT 数据库（ecdict_raw），统一生成各类专有课程包（如牛津阶梯课、柯林斯阶梯课及后续扩展课程）。
+基于本地 ECDICT 查词库（db/ecdict_master.db，由 `main.py --source ecdict-db` 构建），
+统一生成各类专有课程包（如牛津阶梯课、柯林斯阶梯课及后续扩展课程）。
 """
 
 import sqlite3
@@ -12,7 +13,7 @@ import json
 import logging
 from typing import Dict, Any, List
 
-from src.config import DB_PATH, EXAMPLES_DIR
+from src.config import ECDICT_MASTER_DB_PATH, EXAMPLES_DIR
 from src.transformers.ezword_builder import (
     build_course_pack,
     build_chapter,
@@ -24,11 +25,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 
 def query_words_by_sql(sql: str, params: tuple = ()) -> List[dict]:
     """执行 SQL 查询并返回结构化词条列表"""
-    if not os.path.exists(DB_PATH):
-        logging.error("数据库文件不存在，请先运行 ecdict_analyzer 或导入脚本。")
-        return []
+    if not os.path.exists(ECDICT_MASTER_DB_PATH):
+        raise FileNotFoundError(
+            f"未找到 ECDICT 查词库: {ECDICT_MASTER_DB_PATH}；"
+            "该库是程序产物，请先执行: python main.py --source ecdict-db"
+        )
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(ECDICT_MASTER_DB_PATH)
     cursor = conn.cursor()
     cursor.execute(sql, params)
     rows = cursor.fetchall()
@@ -122,7 +125,7 @@ def generate_progressive_courses() -> List[str]:
     # 1. 查询全部牛津核心词 (Oxford 3000)
     oxford_words = query_words_by_sql("""
         SELECT word, phonetic, translation, pos, collins, oxford, frq
-        FROM ecdict_raw
+        FROM dictionary
         WHERE oxford = '1'
         ORDER BY CAST(frq AS INTEGER) DESC
     """)
@@ -145,7 +148,7 @@ def generate_progressive_courses() -> List[str]:
     # 2. 查询全部柯林斯高频词 (Collins >= 3 星)
     collins_words = query_words_by_sql("""
         SELECT word, phonetic, translation, pos, collins, oxford, frq
-        FROM ecdict_raw
+        FROM dictionary
         WHERE collins >= '3'
         ORDER BY CAST(collins AS INTEGER) DESC, CAST(frq AS INTEGER) DESC
     """)

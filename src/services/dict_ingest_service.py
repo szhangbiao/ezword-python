@@ -10,7 +10,6 @@ ezword-python - dict (kajweb/dict) Wordbook Ingestion Service
 import os
 import json
 import logging
-import requests
 from typing import Dict, Any, List, Optional
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY

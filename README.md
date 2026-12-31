@@ -2,6 +2,17 @@
 
 主要用于采集 Ezword 的单词来源并入库
 
+## 本地配置
+
+首次克隆或换机器后，复制配置模板并填入真实值（`.env` 已被 `.gitignore` 忽略，不会提交）：
+
+```bash
+cp .env.example .env        # macOS / Linux / Git Bash
+copy .env.example .env      # Windows CMD / PowerShell
+```
+
+`INGEST_API_URL` / `INGEST_API_KEY` 由 `src/config.py` 按 **进程环境变量 > `.env` > 默认值** 的优先级读取；离线生成 JSON（`--target json`）无需配置，仅 `--target api` 需要凭证。
+
 ## 词库源
 
 [Dict](https://github.com/kajweb/dict)

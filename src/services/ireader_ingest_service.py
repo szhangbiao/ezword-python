@@ -11,7 +11,6 @@ ezword-python - iReader Resources Ingestion Service
 import os
 import json
 import logging
-import requests
 from typing import Dict, Any, Optional
 
 from src.config import SOURCES_DIR, EXAMPLES_DIR, INGEST_API_URL, INGEST_API_KEY
@@ -34,6 +33,11 @@ def upload_asset_file(file_path: str, kind: str, api_base_url: str, api_key: str
     upload_url = f"{api_base_url.rstrip('/')}/api/v1/ingest/assets/upload?kind={kind}"
     headers = {"X-API-Key": api_key}
     mime_type = "audio/mpeg" if file_path.endswith(".mp3") else "application/octet-stream"
+
+    try:
+        import requests
+    except ImportError as exc:
+        raise RuntimeError("缺少依赖 requests，请先执行: pip install -r requirements.txt") from exc
 
     try:
         with open(file_path, 'rb') as f:
