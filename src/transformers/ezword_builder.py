@@ -21,8 +21,6 @@ def build_word_item(
     phonetic: str = "",
     pos: str = "",
     meaning: str = "",
-    example: str = "",
-    example_zh: str = "",
     audio_asset_id: Optional[str] = None,
     sort_order: int = 0,
     kind: str = "word",
@@ -32,6 +30,8 @@ def build_word_item(
 ) -> Dict[str, Any]:
     """构建单条词条逻辑
 
+    词条不再携带 example/exampleZh（2026-12-31 起移除）：例句统一放练习句
+    practice_lines，由 externalId 的 `item_N/s_M` 后缀隐含归属关系。
     senses: 多词性释义列表 [{pos, meaning, meaningEn}]，对应 JSON key `sensesJson`
     extra:  扩展信息 {phrases/synos/rels/antos/remMethod/picture/usspeech/ukspeech/
             wordRank/star/exams}，对应 JSON key `extraJson`
@@ -47,10 +47,6 @@ def build_word_item(
         "meaning": meaning,
         "sortOrder": sort_order
     }
-    if example:
-        item["example"] = example
-    if example_zh:
-        item["exampleZh"] = example_zh
     if audio_asset_id:
         item["audioAssetId"] = audio_asset_id
     if senses:

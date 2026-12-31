@@ -267,6 +267,30 @@ class DictServiceTests(unittest.TestCase):
         with self.assertRaises((ValueError, FileNotFoundError)):
             dict_ingest_service.build_dict_wordbook_tree(book_zip_name="不存在的词书.zip")
 
+    def test_word_example_removed_and_all_sentences_in_lines(self):
+        # 词条不再携带 example/exampleZh，例句全部进入练习句（2026-12-31 契约变更）
+        catalog = dict_ingest_service.get_dict_book_catalog()
+        if not catalog:
+            self.skipTest("本地缺少 sources/dict 词书数据")
+        cet4 = next((c for c in catalog if "CET4_3" in c["zip_name"]), None)
+        if not cet4:
+            self.skipTest("本地缺少 CET4_3 词书 ZIP")
+        tree = dict_ingest_service.build_dict_wordbook_tree(
+            book_zip_name=cet4["zip_name"], max_words=10
+        )
+        words = [w for ch in tree["chapters"] for le in ch["lessons"] for w in le["words"]]
+        lines = [l for ch in tree["chapters"] for le in ch["lessons"] for l in le["lines"]]
+        for w in words:
+            self.assertNotIn("example", w)
+            self.assertNotIn("exampleZh", w)
+        # 例句仍全部进入练习句（s_M 后缀），未被丢弃
+        s_lines = [l for l in lines if "/s_" in l["externalId"]]
+        self.assertGreater(len(s_lines), 0)
+        # 与解析器产出的例句总数一致
+        from src.parsers.dict_parser import parse_dict_zip_file
+        raw = parse_dict_zip_file(cet4["zip_path"], max_words=10)
+        self.assertEqual(len(s_lines), sum(len(i["sentences"]) for i in raw))
+
     def test_catalog_external_id_rule(self):
         catalog = dict_ingest_service.get_dict_book_catalog()
         if not catalog:

@@ -3,7 +3,7 @@
 > 目的：让课程契约能承载 `sources/dict` 词书的丰富字段（多词性、短语、同近、同根、反义、记忆法、真题例句、真题选择题、图片、发音参数、词频星级），并顺手修掉练习句时间戳被服务端 whitelist 剥离的 bug。
 >
 > 本文档是**交接文档**：换会话 / 换模型后可直接据此继续，无需重读历史对话。
-> 制定时间：2026-12-31。状态：**服务端三层已完成；python 侧 P0/P1/P3 已于 2026-12-31 完成**（36 测试全绿、四源冒烟通过、11 样例契约通过、字段说明/AGENTS 已同步）；剩余可选：P2 词书元数据、服务端 commit、端到端入库验证（需重启 dev server）。
+> 制定时间：2026-12-31。状态：**服务端三层已完成；python 侧 P0/P1/P3 已完成**；**2026-12-31 晚追加契约变更：词条 example/exampleZh 全链路移除**（server prisma 列/DTO/service/packer/proto 字段号 7/8 reserved/admin 表单与展示/verify 脚本/python builder 参数与 dict 服务），例句全量进 practice_lines、归属靠 externalId 约定 `item_N/s_M`。客户端 `ezword-client` 的 Word 模型与 WordCard 仍渲染 example（mock 驱动），尚未同步，属待办。
 
 ---
 

@@ -116,16 +116,16 @@ def build_dict_wordbook_tree(
             for w_idx, item in enumerate(l_words_raw):
                 w_ext_id = f"{l_ext_id}/item_{w_idx + 1}/w"
                 item_sentences = item.get("sentences", [])
-                # 词条卡片挂首条例句，摆脱"裸词"；全部例句仍进入练习句
-                first_en, first_zh = item_sentences[0] if item_sentences else ("", "")
+            for w_idx, item in enumerate(l_words_raw):
+                w_ext_id = f"{l_ext_id}/item_{w_idx + 1}/w"
+                item_sentences = item.get("sentences", [])
+                # 词条不再携带 example/exampleZh，例句全部进练习句
                 ez_words.append(build_word_item(
                     external_id=w_ext_id,
                     word=item["word"],
                     phonetic=item["phonetic"],
                     pos=item["pos"],
                     meaning=item["meaning"],
-                    example=first_en,
-                    example_zh=first_zh,
                     senses=item.get("senses"),
                     extra=item.get("extra"),
                     sort_order=w_idx

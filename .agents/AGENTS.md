@@ -36,6 +36,7 @@ course_packs (课程包 / 元信息 / 类型 / 难度分级)
 - `words.extraJson`：dict 长尾字段（phrases/synos/rels/antos/remMethod/picture/usspeech/ukspeech/wordRank/star/exams），结构见《课程结构与导入字段说明》§6.1。
 - `practice_lines.startTime` / `endTime`：**单位是秒（Float）**，不是毫秒；LRC 毫秒时间戳需除以 1000。字段名没有 `Ms` 后缀。
 - `practice_lines.sourceJson`：例句出处 `{level, year, type, paper}`（真题级别/年份/题型/卷次）。
+- ⚠️ **词条 example/exampleZh 已移除（2026-12-31）**：例句统一放 `practice_lines`（全量保留，不做去重），词条与例句的归属靠 externalId 约定 `…/item_N/s_M`。服务端 prisma 列、DTO、proto 字段号 7/8（reserved）均已删除，传这两个字段会被 whitelist 静默剥离。
 - ⚠️ 服务端全局 `ValidationPipe({ whitelist: true })` 会**静默剥离** DTO 未声明的字段：新增字段必须先改 `ezword-server` 的 `ingest.dto.ts` 再使用。
 
 2. **独立查词 SQLite 数据库（面向 CloudBase CDN 托管与本地查词）**：

@@ -132,14 +132,14 @@ course_packs（课程包 / 元信息 / 状态 / 发布版本）
 | `phonetic` | `phonetic` | `phonetic` | String | — | `""` | 音标 |
 | `pos` | `pos` | `pos` | String | — | `""` | 词性 |
 | `meaning` | `meaning` | `meaning` | String | — | `""` | 释义 |
-| `example` | `example` | `example` | String | — | `""` | 英文例句 |
-| `exampleZh` | `example_zh` | `exampleZh` | String | — | `""` | 例句翻译 |
 | `content` | `content` | `content` | String | — | `""` | 扩展正文（长句/阅读段落用） |
 | `sensesJson` | `senses_json` | `senses` | `{pos, meaning, meaningEn}[]` | — | null | 多词性释义列表；`pos`/`meaning`/`meaningEn` 均可空。顶层 `pos`/`meaning` 与之同源派生 |
 | `extraJson` | `extra_json` | `extra` | `IngestWordExtraDto` | — | null | 词条扩展信息，结构见 §6.1 |
 | `audioAssetId` | `audio_asset_id` | — | String | — | null | 指向 `staging_assets.id`，见 §8 |
 | `audioFileId` | `audio_file_id` | `audioFileId` | String | — | `""` | 发布后云端 fileID；导入阶段一般不传 |
 | `sortOrder` | `sort_order` | `sortOrder` | Int ≥0 | — | `0` | 升序打包 |
+
+⚠️ **契约变更（2026-12-31）**：词条的 `example` / `exampleZh` 字段已移除（prisma 列 `example` / `example_zh`、DTO、proto `WordItem` 字段号 7/8 均已删除并 reserved）。例句统一放练习句 `practice_lines`；词条卡片如需例句，按 externalId 约定 `…/item_N/s_M` 反查归属。
 
 打包时 `audioFileId` 取值优先级：词条自身的 `audio_file_id` → 由 `audio_asset_id` 查 `staging_assets.cloud_file_id` → `""`。
 
@@ -252,8 +252,6 @@ curl -s -X POST http://localhost:3000/api/v1/ingest/courses/upsert \
               "phonetic": "/ˈæpl/",
               "pos": "n.",
               "meaning": "苹果",
-              "example": "I like apple.",
-              "exampleZh": "我喜欢苹果。",
               "sortOrder": 0
             },
             {
@@ -419,7 +417,7 @@ GET  /api/v1/admin/review-publish/history             发布历史
 不推荐，但如需排查或做数据迁移，务必遵守：
 
 - 五张树表主键均为 `cuid(2)` 字符串；`course_pack_categories` 是复合主键；`api_keys` / `ingest_jobs` 是自增 Int。
-- 底层列名是复数蛇形（`external_id`、`sort_order`、`example_zh`…），Prisma 用 `@map` 映射。
+- 底层列名是复数蛇形（`external_id`、`sort_order`…），Prisma 用 `@map` 映射。
 - 每张树表都要写 `source` 与 `external_id`，且 `UNIQUE(source, external_id)`；`source` 必须与调用方 Key 的 source 一致，否则后续 API 导入会另建一份数据。
 - 删除链是 Cascade：`course_packs → course_chapters → course_lessons → words / practice_lines`，以及 `course_pack_categories`。删课程包会连带清空整棵树。
 - `updated_at` 由 Prisma `@updatedAt` 在应用层维护，**数据库没有默认值**：用裸 SQL INSERT 必须显式写 `updated_at = NOW()`，否则报 not-null 约束错误。
