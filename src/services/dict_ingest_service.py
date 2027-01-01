@@ -115,7 +115,7 @@ def build_dict_wordbook_tree(
     book_id: Optional[str] = None,
     course_title: Optional[str] = None,
     course_ext_id: Optional[str] = None,
-    max_words: int = 40,
+    max_words: Optional[int] = None,
     words_per_lesson: int = 20,
     cover_asset_id: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -282,37 +282,41 @@ def build_all_dict_wordbook_trees(
 def ingest_dict_course(
     book_zip_name: Optional[str] = None,
     book_id: Optional[str] = None,
-    max_words: int = 40,
+    max_words: Optional[int] = None,
     api_url: str = INGEST_API_URL,
     api_key: str = INGEST_API_KEY,
     upload_cover: bool = False
 ) -> Dict[str, Any]:
     """一键构建并提交指定的单本词书至 Ingest API 通道
 
-    upload_cover=True 时先把词书官方封面图上传为素材，再随课程树携带 coverAssetId 提交。
+    upload_cover=True 时先把词书官方封面图上传为素材，随课程树携带 coverAssetId 提交。
     """
-    course_tree = build_dict_wordbook_tree(
-        book_zip_name=book_zip_name,
-        book_id=book_id,
-        max_words=max_words
-    )
-
-    if not api_key:
-        logging.warning("未配置 INGEST_API_KEY，跳过在线提交。")
-        return {"success": False, "message": "No API Key"}
-
-    if upload_cover:
-        # 目录元数据里取封面 URL（构建树时未携带，需按 zip_name 回查）
+    cover_asset_id = None
+    if upload_cover and api_key:
         cat = get_dict_book_catalog()
         wanted = book_zip_name or ""
-        meta = next((c for c in cat if c["zip_name"] == wanted), None)
+        meta = next((c for c in cat if c["zip_name"] == wanted or c["id"] == book_id), None)
         cover_asset_id = prepare_cover_asset(
             (meta or {}).get("cover", ""),
             _derive_api_base(api_url),
             api_key
         )
-        if cover_asset_id:
-            course_tree["coverAssetId"] = cover_asset_id
+
+    course_tree = build_dict_wordbook_tree(
+        book_zip_name=book_zip_name,
+        book_id=book_id,
+        max_words=max_words,
+        cover_asset_id=cover_asset_id
+    )
+
+    if not api_key:
+        logging.warning("未配置 INGEST_API_KEY，跳过在线提交。离线保存 5 层树 JSON 产物...")
+        out_dir = EXPORT_DIR
+        os.makedirs(out_dir, exist_ok=True)
+        out_file = os.path.join(out_dir, f"{course_tree['externalId']}.json")
+        with open(out_file, 'w', encoding='utf-8') as f:
+            json.dump(course_tree, f, ensure_ascii=False, indent=2)
+        return {"success": True, "offline_file": out_file}
 
     logging.info(f"正在向 Ingest API 提交词书课程 [{course_tree['title']}]: {api_url} ...")
     payload = post_course_tree(course_tree, api_url=api_url, api_key=api_key)

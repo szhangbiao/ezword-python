@@ -155,7 +155,7 @@ def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") 
             )
         return dict_ingest_service.build_dict_wordbook_tree(
             book_zip_name=args.book_zip or DEFAULT_BOOK_ZIP,
-            max_words=args.max_words if args.max_words is not None else 40,
+            max_words=args.max_words,
             cover_asset_id=cover_asset_id,
         )
     if source == "nce":
@@ -268,7 +268,7 @@ def main(argv: Any = None) -> int:
         if args.source == "dict" and args.all_books:
             # 全量 81 本批处理：单本失败不中断，最后汇总并以退出码反映
             results = dict_ingest_service.build_all_dict_wordbook_trees(
-                max_words=args.max_words if args.max_words is not None else 40,
+                max_words=args.max_words,
                 limit=args.max_books,
             )
             output_dir = args.output or EXPORT_DIR

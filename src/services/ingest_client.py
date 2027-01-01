@@ -44,10 +44,14 @@ def post_course_tree(
 
     try:
         response = requests.post(api_url, json=tree, headers=headers, timeout=timeout)
+        if response.status_code >= 400:
+            logger.error("Ingest API 响应异常 HTTP %d: %s", response.status_code, response.text)
         response.raise_for_status()
         payload = response.json()
     except Exception as exc:
-        raise RuntimeError(f"Ingest API 请求失败: {exc}") from exc
+        resp_text = getattr(locals().get("response"), "text", "")
+        err_detail = f" (响应内容: {resp_text})" if resp_text else ""
+        raise RuntimeError(f"Ingest API 请求失败: {exc}{err_detail}") from exc
 
     if not isinstance(payload, dict):
         raise RuntimeError(f"Ingest API 返回体不是 JSON 对象: {payload!r}")

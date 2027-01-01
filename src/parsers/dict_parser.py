@@ -310,7 +310,7 @@ def parse_dict_zip_file(zip_path: str, max_words: int = 100) -> List[Dict[str, A
                         "real_exam_sentences": real_exam_sentences
                     })
 
-                    if len(raw_items) >= max_words:
+                    if max_words is not None and max_words > 0 and len(raw_items) >= max_words:
                         return raw_items
 
     return raw_items
