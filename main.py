@@ -41,7 +41,7 @@ from src.services.ingest_client import post_course_tree, save_tree_offline
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("ezword")
 
-SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "ecdict", "ecdict-db")
+SUPPORTED_SOURCES = ("dict", "nce", "xingrong", "ecdict", "ecdict-db", "all")
 
 # dict 源未显式指定 --book-zip 时使用的默认词书（新东方四级词汇，book_id=CET4_3）
 DEFAULT_BOOK_ZIP = "1521164643060_CET4_3.zip"
@@ -173,7 +173,7 @@ def build_course_tree(source: str, args: argparse.Namespace, api_key: str = "") 
         )
     if source == "xingrong":
         return xingrong_ingest_service.build_xingrong_course_tree(
-            sample_limit_courses=args.max_courses if args.max_courses is not None else 1,
+            sample_limit_courses=args.max_courses,
         )
     raise ValueError(f"不支持的数据源: {source}")
 
@@ -191,9 +191,9 @@ def save_course_tree(tree: Dict[str, Any], output_path: str) -> str:
 def validate_args(args: argparse.Namespace) -> Optional[str]:
     """校验参数组合，返回错误说明或 None"""
     if args.upload_assets and not (
-        (args.source in ("nce", "dict") and args.target == "api")
+        (args.source in ("nce", "dict", "all") and args.target == "api")
     ):
-        return "--upload-assets 仅支持 --source nce/dict 且 --target api"
+        return "--upload-assets 仅支持 --source nce/dict/all 且 --target api"
     if args.target == "api" and not args.api_key and args.source != "ecdict-db":
         return "--target api 需要凭证：请设置环境变量 INGEST_API_KEY 或传入 --api-key"
     if args.upload_assets and not args.api_key:
@@ -248,6 +248,109 @@ def main(argv: Any = None) -> int:
         return 2
 
     try:
+        if args.source == "all":
+            logger.info("=== 开始执行全量课程及底座一键导入/生成 ===")
+            api_base_url = args.api_url.rsplit("/api/", 1)[0] if "/api/" in args.api_url else "http://localhost:3000"
+            output_dir = args.output or EXPORT_DIR
+
+            # 1. 构建独立查词数据库
+            logger.info("[1/5] 构建独立查词 SQLite 数据库 (Master & Core)...")
+            try:
+                dictionary_db_builder.build_standalone_dictionaries()
+            except Exception as e:
+                logger.error("构建查词数据库失败: %s", e)
+
+            # 2. 牛津与柯林斯渐进式课程
+            logger.info("[2/5] 处理牛津与柯林斯渐进式课程...")
+            try:
+                trees = ecdict_ingest_service.build_progressive_course_trees(max_words=args.max_words)
+                for tree in trees:
+                    if args.target == "api":
+                        submit_course_tree(tree, args.api_url, args.api_key)
+                    else:
+                        save_tree_offline(tree, os.path.join(output_dir, f"{tree['externalId']}.json"))
+            except Exception as e:
+                logger.error("牛津与柯林斯课程处理失败: %s", e)
+
+            # 3. 开源词书全量 81 本
+            logger.info("[3/5] 批量处理开源词书 (81 本)...")
+            try:
+                results = dict_ingest_service.build_all_dict_wordbook_trees(
+                    max_words=args.max_words,
+                    limit=args.max_books,
+                )
+                for item in results:
+                    if item["error"]:
+                        continue
+                    tree = item["tree"]
+                    meta = item["meta"]
+                    if args.target == "api":
+                        if args.upload_assets and args.api_key:
+                            cover_asset_id = dict_ingest_service.prepare_cover_asset(
+                                meta.get("cover", ""), api_base_url, args.api_key
+                            )
+                            if cover_asset_id:
+                                tree["coverAssetId"] = cover_asset_id
+                        try:
+                            submit_course_tree(tree, args.api_url, args.api_key)
+                        except Exception as sub_e:
+                            logger.error("词书 [%s] 提交失败: %s", tree.get("externalId"), sub_e)
+                    else:
+                        save_tree_offline(tree, os.path.join(output_dir, f"{tree['externalId']}.json"))
+            except Exception as e:
+                logger.error("开源词书批处理失败: %s", e)
+
+            # 4. 新概念全系列 (美音 & 英音 1~4 册) 及 译林小学英语
+            logger.info("[4/5] 批量处理 iReader 教材语料 (新概念 1-4 美/英 & 译林 3A-6A)...")
+            ireader_codes = [
+                "NCE1", "NCE2", "NCE3", "NCE4",
+                "85/NCE1", "85/NCE2", "85/NCE3", "85/NCE4",
+                "3A", "4A", "4B", "5A", "5B", "6A"
+            ]
+            for code in ireader_codes:
+                try:
+                    c_title, c_ext_id, c_type = get_ireader_meta(code)
+                    if args.target == "api":
+                        ireader_ingest_service.ingest_ireader_course(
+                            resource_subpath=code,
+                            course_title=c_title,
+                            course_ext_id=c_ext_id,
+                            course_type=c_type,
+                            max_units=args.max_units,
+                            api_url=args.api_url,
+                            api_key=args.api_key,
+                            upload_assets=args.upload_assets,
+                        )
+                    else:
+                        tree = ireader_ingest_service.build_ireader_course_tree(
+                            resource_subpath=code,
+                            course_title=c_title,
+                            course_ext_id=c_ext_id,
+                            course_type=c_type,
+                            max_units=args.max_units,
+                            upload_assets=False,
+                            api_base_url=api_base_url,
+                        )
+                        save_tree_offline(tree, os.path.join(output_dir, f"{tree['externalId']}.json"))
+                except Exception as e:
+                    logger.error("教材语料 [%s] 处理失败: %s", code, e)
+
+            # 5. 星荣口语表达课
+            logger.info("[5/5] 批量处理星荣口语表达课...")
+            try:
+                xr_tree = xingrong_ingest_service.build_xingrong_course_tree(
+                    sample_limit_courses=args.max_courses,
+                )
+                if args.target == "api":
+                    submit_course_tree(xr_tree, args.api_url, args.api_key)
+                else:
+                    save_tree_offline(xr_tree, os.path.join(output_dir, f"{xr_tree['externalId']}.json"))
+            except Exception as e:
+                logger.error("星荣口语课处理失败: %s", e)
+
+            logger.info("=== 全量课程及底座一键导入/生成完毕！ ===")
+            return 0
+
         if args.source == "ecdict-db":
             dictionary_db_builder.build_standalone_dictionaries()
             return 0

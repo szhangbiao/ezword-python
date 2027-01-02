@@ -150,12 +150,22 @@ def build_ireader_course_tree(
             lessons=lessons
         ))
 
+    sub_upper = resource_subpath.upper()
+    if "NCE4" in sub_upper:
+        cefr_level = "B2"
+    elif "NCE3" in sub_upper:
+        cefr_level = "B1"
+    elif "NCE2" in sub_upper:
+        cefr_level = "A2"
+    else:
+        cefr_level = "A1"
+
     course_pack = build_course_pack(
         external_id=course_ext_id,
         title=course_title,
         course_type=course_type,
         intro=f"{course_title} - 包含原声 MP3 音频与毫秒级 LRC 时间轴字幕",
-        level="A1" if "3A" in resource_subpath or "NCE1" in resource_subpath else "B1",
+        level=cefr_level,
         visibility="public",
         chapters=chapters,
         cover_asset_id=cover_asset_id

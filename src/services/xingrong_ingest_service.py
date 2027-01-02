@@ -10,7 +10,7 @@ ezword-python - xingrong-courses Ingestion Service
 import os
 import json
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from src.config import SOURCES_DIR, INGEST_API_URL, INGEST_API_KEY, MAX_ITEMS_PER_LESSON
 from src.services.ingest_client import post_course_tree
@@ -26,14 +26,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 def build_xingrong_course_tree(
     course_ext_id: str = "xingrong_speak",
     course_title: str = "星荣零基础口语表达课",
-    sample_limit_courses: int = 1
+    sample_limit_courses: Optional[int] = None
 ) -> Dict[str, Any]:
     """读取 sources/xingrong-courses/data/courses/*.json 并转换为标准 5 层树 JSON"""
     courses_dir = os.path.join(SOURCES_DIR, "xingrong-courses", "data", "courses")
     if not os.path.exists(courses_dir):
         raise FileNotFoundError(f"未找到星荣英语课程目录: {courses_dir}")
 
-    json_files = sorted([f for f in os.listdir(courses_dir) if f.endswith('.json')])[:sample_limit_courses]
+    json_files = sorted([f for f in os.listdir(courses_dir) if f.endswith('.json')])
+    if sample_limit_courses is not None:
+        json_files = json_files[:sample_limit_courses]
 
     chapters = []
     total_lines = 0
